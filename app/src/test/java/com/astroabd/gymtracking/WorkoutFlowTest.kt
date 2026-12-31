@@ -19,6 +19,7 @@ import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.assertIsSelected
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -641,5 +642,47 @@ class WorkoutFlowTest {
         tap("Finish workout")
         tap("Home")
         waitFor("Bench press · 2 sets")
+    }
+
+    @Test
+    fun appearanceSurvivesReopeningAndRepeatedLogging() {
+        tap("Appearance")
+        tap("Violet")
+        tap("Reduce motion")
+        tap("High contrast")
+        tap("Done")
+        ui.activityRule.scenario.close()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tap("Appearance")
+            ui.onNodeWithText("Violet").assertIsSelected()
+            ui.onNodeWithText("Reduce motion").assertIsSelected()
+            ui.onNodeWithText("High contrast").assertIsSelected()
+            tap("Done")
+            startBench()
+            log("80", "8")
+            result("80 kg × 8")
+            log("85", "6")
+            result("85 kg × 6")
+            tap("Finish workout")
+            waitFor("Workout complete")
+        }
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test
+    fun largerTextAllowsAdjustmentsAndOneTapLogging() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.35f)
+        ui.activityRule.scenario.recreate()
+        waitFor("Start workout")
+        startBench()
+        log("85", "8")
+        waitFor("Working · 85 kg × 8")
+        tap("Adjust weight")
+        tap("+")
+        waitFor("87.5")
+        tap("Log set")
+        waitFor("Working · 87.5 kg × 8")
+        tap("Finish workout")
+        waitFor("Workout complete")
     }
 }

@@ -76,13 +76,13 @@ private fun TargetFields(
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             weight, { typedWeight = it }, Modifier.weight(1f).onFocusChanged { if (it.isFocused) adjustingReps = false },
-            label = { Text("Weight (${load.unit})") }, singleLine = true,
+            shape = MaterialTheme.shapes.large, label = { Text("Weight (${load.unit})") }, singleLine = true,
             textStyle = MaterialTheme.typography.headlineMedium,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         )
         OutlinedTextField(
             reps, { typedReps = it }, Modifier.weight(1f).onFocusChanged { if (it.isFocused) adjustingReps = true },
-            label = { Text("Reps") }, singleLine = true,
+            shape = MaterialTheme.shapes.large, label = { Text("Reps") }, singleLine = true,
             textStyle = MaterialTheme.typography.headlineMedium,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )

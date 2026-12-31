@@ -73,3 +73,7 @@ Try “bench 135 pounds for eight” with kg selected. Check the original pounds
 **Plan previous sequence** stages the previous workout’s rows for the selected exercise, including warm-ups and drops. Each tap on Log set commits one target. Stop replay to return to regular entry.
 
 Tap an exercise name to collapse or expand it. The collapsed card keeps a shortcut to its last result. The expanded card lists all completed sets. The target below the overview is editable. A dated working set is suggested only for the same variation, unit and convention. Tap **Log set** once to accept. Switch between weight and reps, use plus or minus, swipe the adjustment strip, or enter numbers directly. Switch cards and back to verify each draft. Try large text and one-handed adjustments on the target phone.
+
+## Appearance (#9)
+
+Home → Appearance offers Ice, Violet and Mint. Reduce motion keeps the light still. High contrast also replaces translucent surfaces. Check both settings after restarting. On the S25 Ultra, compare normal and enlarged text, confirm repeated taps during motion, scroll long sessions and measure frame overruns against the active display rate, including 120 Hz where available. Host tests cannot establish the phone’s frame rate.
