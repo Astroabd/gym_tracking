@@ -23,3 +23,15 @@ The automated tests use Compose controls and visible results on Robolectric. The
 2. Enter 80 kg and 10 reps. Log the set. Check the completed working set appears immediately. Add Squat and log 60 kg for 8 reps. Verify the bench result remains.
 3. Finish the workout. Compare exercise order, units and results with the summary. Close the app, relaunch it and open the saved workout from Home.
 4. Choose Delete workout, cancel and reopen the saved workout. Confirm it still has both sets. Delete only this test workout using the confirmation dialog, relaunch and verify it is gone.
+
+## Verify issue #3 on the Galaxy S25 Ultra
+
+Home offers **Resume workout** once the first working set has been saved. A reminder appears in the app after 60 minutes of inactivity by default. Choose 15, 30, 60 or 120 minutes for the current workout. Snoozing defers the prompt for 15 minutes. Neither opening the app nor snoozing changes the last training time.
+
+1. Log bench press at 80 kg × 10 and 85 kg × 6. Choose Squat. After both sets are visible, force-stop Gym Tracker in Android Settings. Reopen it and tap Resume workout. Both sets should appear once, with Squat ready for entry.
+2. Log a squat set, select a 15-minute reminder and lock the phone. Return after the interval. Check that the reminder offers review and the workout remains active. Snooze, reopen and check again 15 minutes later.
+3. Leave an unfinished workout overnight. Compare the suggested end with the last set or exercise selection. Check the duration preview. Adjust it, back out without confirming and check that Resume workout is still available.
+4. Confirm the end time, reopen the summary and compare duration and results. Home should offer Start workout again if there are no other unfinished sessions.
+5. On another overdue workout, choose Continue training, log another set and finish. Check that the summary excludes the inactive gap. For example, 25 minutes before the break and 10 minutes after resuming should give 35 minutes. The next recorded training action saves the change.
+
+The reminder is in-app. It does not send a lock-screen notification. Before the first set, an empty draft exists only in memory. An older installation may have several unfinished sessions. The newest appears first. Older sessions have no saved last-action time, so review asks for a duration instead of guessing.

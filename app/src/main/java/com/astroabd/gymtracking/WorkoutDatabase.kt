@@ -7,9 +7,19 @@ import kotlinx.coroutines.flow.Flow
 @Entity
 data class Workout(
     @PrimaryKey val id: String = UUID.randomUUID().toString(),
-    val startedAt: Long = System.currentTimeMillis(),
+    val startedAt: Long,
+    val lastActionAt: Long? = null,
     val finishedAt: Long? = null,
+    @ColumnInfo(defaultValue = "60") val reminderMinutes: Int = 60,
+    val snoozedUntil: Long? = null,
+    @ColumnInfo(defaultValue = "0") val inactiveMillis: Long = 0,
 )
+
+fun Workout.durationMinutes(end: Long) = (end - startedAt - inactiveMillis) / 60_000
+fun Workout.validEnd(end: Long, now: Long) = end in (lastActionAt ?: startedAt)..now
+
+val Workout.reviewAt: Long get() = (lastActionAt ?: startedAt) + reminderMinutes * 60_000L
+val Workout.remindAt: Long get() = maxOf(reviewAt, snoozedUntil ?: 0L)
 
 @Entity(
     foreignKeys = [ForeignKey(
@@ -68,18 +78,21 @@ abstract class WorkoutLog {
         SELECT w.*,
             (SELECT name FROM ExerciseOccurrence WHERE workoutId = w.id ORDER BY position LIMIT 1) AS firstExercise,
             (SELECT COUNT(*) FROM CompletedSet WHERE workoutId = w.id) AS setCount
-        FROM Workout AS w WHERE finishedAt IS NOT NULL ORDER BY finishedAt DESC
+        FROM Workout AS w ORDER BY finishedAt DESC, startedAt DESC
     """)
     abstract fun history(): Flow<List<HistoryEntry>>
+
+    @Query("UPDATE Workout SET snoozedUntil = :until WHERE id = :id AND finishedAt IS NULL")
+    abstract suspend fun snooze(id: String, until: Long)
 
     @Delete
     abstract suspend fun delete(workout: Workout)
 
     @Update
-    protected abstract suspend fun update(workout: Workout)
+    abstract suspend fun update(workout: Workout)
 
     @Transaction
-    open suspend fun finish(workout: Workout, exercises: List<ExerciseOccurrence>) {
+    open suspend fun saveWorkout(workout: Workout, exercises: List<ExerciseOccurrence>) {
         addExercises(exercises)
         update(workout)
     }
@@ -87,13 +100,16 @@ abstract class WorkoutLog {
     @Transaction
     open suspend fun record(workout: Workout, exercises: List<ExerciseOccurrence>, set: CompletedSet): List<CompletedSet> {
         start(workout)
+        update(workout)
         addExercises(exercises)
         insert(set)
         return sets(workout.id)
     }
 }
 
-@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class], version = 1)
+@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class], version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class WorkoutDatabase : RoomDatabase() {
     abstract fun log(): WorkoutLog
 }
