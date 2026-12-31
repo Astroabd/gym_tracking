@@ -8,10 +8,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+data class VoiceChange(
+    val prompt: String, val row: CompletedSet? = null, val count: Int? = null, val redo: Boolean = false,
+)
+
 data class WorkoutRows(val exercises: List<String>, val sets: List<CompletedSet>)
 
 data class Session(
     val workout: Workout,
+    val change: VoiceChange? = null,
     val editing: CompletedSet? = null,
     val undo: List<WorkoutRows> = emptyList(),
     val redo: List<WorkoutRows> = emptyList(),
@@ -233,21 +238,43 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         }
     }
 
-    fun voiceEdit(before: Session, words: String): Boolean {
+    fun voiceEdit(before: Session, words: String, review: Boolean): Boolean {
         if (current.value !== before || before.saving) return false
-        val last = before.sets.maxByOrNull { it.id }
-        when {
-            words == "undo that" && before.undo.isNotEmpty() -> reverse(false)
-            words == "redo" && before.redo.isNotEmpty() -> reverse(true)
-            last == null -> return false
-            words == "remove the last set" -> replaceRow(last, null)
+        val latest = before.sets.maxByOrNull { it.id }
+        val row = before.sets.lastOrNull { it.exercisePosition == before.exercises.lastIndex }
+        val action = when {
+            words == "undo that" && before.undo.isNotEmpty() -> VoiceChange("Undo the last action?")
+            words == "redo" && before.redo.isNotEmpty() -> VoiceChange("Redo the last action?", redo = true)
+            latest == null -> return false
+            words == "remove the last set" ->
+                VoiceChange("Remove the last ${before.exercises[latest.exercisePosition]} set?", latest)
             words.startsWith("actually ") -> {
                 val count = spokenCount(words.removePrefix("actually ").removeSuffix(" reps")) ?: return false
-                correct(last, last.weight, count.toString(), last.type)
+                val target = row ?: latest
+                val name = before.exercises[target.exercisePosition]
+                VoiceChange("Change $name from ${target.reps} to $count reps?", target, count)
             }
             else -> return false
         }
+        // Keep a structured draft for retry without retaining any speech transcript.
+        current.value = before.copy(change = action, error = null)
+        if (!review && (action.row == null || (row == latest && row == action.row))) confirmChange()
         return true
+    }
+
+    fun confirmChange() {
+        val change = current.value?.change ?: return
+        val row = change.row
+        when {
+            row == null -> reverse(change.redo)
+            change.count == null -> replaceRow(row, null)
+            else -> replaceRow(row, row.copy(reps = change.count))
+        }
+    }
+
+    fun cancelChange() {
+        val active = current.value ?: return
+        if (!active.saving) current.value = active.copy(change = null, error = null)
     }
 
     fun edit(row: CompletedSet?) {
@@ -288,7 +315,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         if (before.saving || before.workout.finishedAt != null) return
         withStorage(before, "Could not change this set. Retry or reopen the workout.") {
             val after = target.copy(
-                workout = before.markTrainingAction(), continuedAt = null, editing = null, error = null,
+                workout = before.markTrainingAction(), continuedAt = null, editing = null, change = null, error = null,
             )
             log.restore(before, after)
             after

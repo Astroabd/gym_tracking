@@ -85,6 +85,11 @@ class VoiceFlowTest {
         return shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
     }
 
+    private fun say(words: String) {
+        val mic = listen()
+        ui.runOnIdle { mic.triggerOnResults(recognition(words)) }
+    }
+
     private fun listen(): ShadowSpeechRecognizer {
         val mic = requestVoice()
         ui.runOnIdle {
@@ -336,10 +341,6 @@ class VoiceFlowTest {
     @Test
     fun libraryAliasesAndSelectedExerciseAllowShortVoiceCommands() {
         tap("Start workout")
-        fun say(words: String) {
-            val mic = listen()
-            ui.runOnIdle { mic.triggerOnResults(recognition(words)) }
-        }
         say("bench 80 for 10")
         visible("Working · 80 kg × 10")
         say("bench sixty kilos for ten")
@@ -356,10 +357,6 @@ class VoiceFlowTest {
     @Test
     fun speechCorrectsTheLastSetWithoutAddingAnotherRow() {
         tap("Start workout")
-        fun say(words: String) {
-            val mic = listen()
-            ui.runOnIdle { mic.triggerOnResults(recognition(words)) }
-        }
         say("warm up bench 40 by 8")
         visible("Warm-up · 40 kg × 8")
         say("actually six")
@@ -371,5 +368,33 @@ class VoiceFlowTest {
         tap("Finish workout")
         tap("Home")
         visible("Bench press · 1 set")
+    }
+
+    @Test
+    fun speechEditReviewKeepsItsTargetAndRetriesFailedChanges() {
+        tap("Start workout")
+        val bench = listen()
+        ui.runOnIdle { bench.triggerOnResults(recognition("bench 80 for 8")) }
+        visible("Working · 80 kg × 8")
+        tap("Voice settings")
+        tap("Always review")
+        tap("Done")
+        val edit = listen()
+        ui.runOnIdle { edit.triggerOnResults(recognition("actually six")) }
+        visible("Change Bench press from 8 to 6 reps?")
+        val file = ui.activity.getDatabasePath("training.db")
+        android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, 0).use { db ->
+            db.execSQL("CREATE TRIGGER reject BEFORE UPDATE ON CompletedSet BEGIN SELECT RAISE(ABORT, 'disk error'); END")
+            tap("Apply change")
+            visible("Could not change this set. Retry or reopen the workout.")
+            db.execSQL("DROP TRIGGER reject")
+            tap("Apply change")
+        }
+        visible("Working · 80 kg × 6")
+        val undo = listen()
+        ui.runOnIdle { undo.triggerOnResults(recognition("undo that")) }
+        visible("Undo the last action?")
+        tap("Apply change")
+        visible("Working · 80 kg × 8")
     }
 }

@@ -272,7 +272,7 @@ private fun SetEntry(active: Session, onLog: (String, String) -> Unit) {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
     }
-    active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    if (active.change == null) active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     Button(
         onClick = {
             focus.clearFocus()
