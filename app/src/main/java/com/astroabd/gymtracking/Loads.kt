@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -45,11 +47,14 @@ class LoadPreferences(context: Context) {
     fun override(name: String) = prefs.getString("exercise:$name", null)
     fun defaultUnit(equipment: String) = prefs.getString("equipment:$equipment", "kg")!!
 
-    fun save(name: String, default: String, override: String?, side: Boolean) {
+    fun bar(unit: String) = prefs.getString("bar:$unit", if (unit == "kg") "20" else "45")!!.toBigDecimal()
+
+    fun save(name: String, default: String, override: String?, side: Boolean, bar: String?) {
         prefs.edit {
             putString("equipment:${equipment(name)}", default)
             putString("exercise:$name", override)
             putBoolean("side:$name", side)
+            if (bar != null) putString("bar:${override ?: default}", bar)
         }
     }
 }
@@ -61,6 +66,9 @@ fun LoadSettings(name: String, prefs: LoadPreferences, close: () -> Unit) {
     var default by remember { mutableStateOf(prefs.defaultUnit(equipment)) }
     var specific by remember { mutableStateOf(prefs.override(name)) }
     var side by remember { mutableStateOf(load.convention == Convention.Side) }
+    val unit = specific ?: default
+    var bar by remember(unit) { mutableStateOf(prefs.bar(unit).toPlainString()) }
+    val valid = validatedSet(bar, "1")?.weight?.takeIf { it.toBigDecimal().signum() > 0 }
     BackHandler(onBack = close)
     Surface(shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
@@ -78,7 +86,15 @@ fun LoadSettings(name: String, prefs: LoadPreferences, close: () -> Unit) {
                 FilterChip(side, { side = true }, label = { Text("Per side") })
                 FilterChip(!side, { side = false }, label = { Text("Total load") })
             }
-            Button({ prefs.save(name, default, specific, side); close() }) { Text("Done") }
+            val isBar = equipment == "Barbell"
+            if (isBar) OutlinedTextField(
+                bar, { bar = it }, label = { Text("Bar weight ($unit)") }, singleLine = true,
+                isError = valid == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+            Button({
+                prefs.save(name, default, specific, side, valid.takeIf { isBar })
+                close()
+            }, enabled = !isBar || valid != null) { Text("Done") }
         }
     }
 }

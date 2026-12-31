@@ -685,4 +685,73 @@ class WorkoutFlowTest {
         tap("Finish workout")
         waitFor("Workout complete")
     }
+
+    @Test
+    fun barSetupOffersRealizableTotalsWithoutChangingTheEnteredLoad() {
+        startBench()
+        tap("Load settings")
+        ui.onNodeWithText("Bar weight (kg)").performTextReplacement("20")
+        tap("Done")
+        fun weight(value: String) = ui.onNodeWithText("Weight (kg)").performTextReplacement(value)
+        weight("85")
+        waitFor("32.5 kg per side · 20 + 10 + 2.5")
+        weight("83")
+        waitFor("82.5 kg · nearest")
+        waitFor("85 kg")
+        ui.onNodeWithText("Reps").performTextReplacement("6")
+        tap("Log set")
+        result("83 kg × 6")
+        tap("85 kg")
+        waitFor("32.5 kg per side · 20 + 10 + 2.5")
+        weight("12")
+        waitFor("20 kg · nearest")
+        ui.onNodeWithText("17.5 kg").assertDoesNotExist()
+        tap("20 kg · nearest")
+        waitFor("Bar only · 20 kg")
+        repeat(4) { tap("+") }
+        waitFor("5 kg per side · 5")
+        tap("−")
+        waitFor("3.75 kg per side · 2.5 + 1.25")
+        tap("Load settings")
+        ui.onNodeWithText("Bar weight (kg)").performTextReplacement("15")
+        tap("Done")
+        waitFor("6.25 kg per side · 5 + 1.25")
+    }
+
+    @Test
+    fun reducedMotionShowsTheSelectedEquipmentAndUpdatedValue() {
+        tap("Appearance")
+        tap("Reduce motion")
+        tap("Done")
+        startBench()
+        ui.onNodeWithText("Weight (kg)").performTextReplacement("80")
+        ui.onNodeWithContentDescription("Barbell · 80 kg · still").assertIsDisplayed()
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("hammer curl")
+        tap("Dumbbell hammer curl")
+        ui.onNodeWithText("Weight (kg)").performTextReplacement("25")
+        ui.onNodeWithContentDescription("Dumbbell · 25 kg · still").assertIsDisplayed()
+        tap("+")
+        ui.onNodeWithContentDescription("Dumbbell · 26 kg · still").assertIsDisplayed()
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("leg extension")
+        tap("Leg extension")
+        ui.onNodeWithText("Weight (kg)").performTextReplacement("55")
+        ui.onNodeWithContentDescription("Machine · 55 kg · still").assertIsDisplayed()
+    }
+
+    @Test
+    fun plateMachineDrawingUsesPerSideLoadForEitherConvention() {
+        tap("Start workout")
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("plate loaded chest")
+        tap("Plate-loaded chest press")
+        ui.onNodeWithText("Weight (kg)").performTextReplacement("60")
+        ui.onNodeWithContentDescription("Plate machine · 30 kg per side", substring = true).assertExists()
+        tap("Load settings")
+        tap("Per side")
+        tap("Done")
+        ui.onNodeWithText("Weight (kg)").performTextReplacement("45")
+        ui.onNodeWithContentDescription("Plate machine · 45 kg per side", substring = true).assertExists()
+    }
 }
