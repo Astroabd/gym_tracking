@@ -492,6 +492,16 @@ class WorkoutFlowTest {
     }
 
     @Test
+    fun singleDumbbellMovementsDoNotDoubleTheLoad() {
+        tap("Start workout")
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("db scott")
+        tap("Dumbbell Scott curl")
+        log("15", "8")
+        waitFor("Working · 15 kg × 8 · one dumbbell")
+    }
+
+    @Test
     fun equipmentUnitsAndVariationOverridesKeepOriginalValuesAfterReopening() {
         tap("Start workout")
         fun choose(query: String, name: String) {

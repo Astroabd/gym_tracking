@@ -30,10 +30,11 @@ class LoadPreferences(context: Context) {
     private fun equipment(name: String) = catalog.first { it.name == name }.equipment
 
     fun forExercise(name: String): Load {
-        val equipment = equipment(name)
+        val movement = catalog.first { it.name == name }
+        val equipment = movement.equipment
         val unit = prefs.getString("exercise:$name", null) ?: prefs.getString("equipment:$equipment", "kg")!!
         val convention = when (equipment) {
-            "Dumbbell" -> if (name.startsWith("Single-")) Convention.Single else Convention.Each
+            "Dumbbell" -> if (movement.singleDumbbell) Convention.Single else Convention.Each
             "Machine", "Cable" -> Convention.Stack
             "Plate machine" -> if (prefs.getBoolean("side:$name", false)) Convention.Side else Convention.MachineTotal
             else -> Convention.Total
