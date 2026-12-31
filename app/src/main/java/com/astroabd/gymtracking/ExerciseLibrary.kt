@@ -72,8 +72,9 @@ fun ExerciseLibrary(model: WorkoutViewModel, close: () -> Unit) {
                 val favorite = name in favorites
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
-                        onClick = { model.addExercise(name); close() }, modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer,
+                        onClick = { model.addExercise(name); close() }, modifier = Modifier.weight(1f).glass(),
+                        shape = MaterialTheme.shapes.extraLarge, color = androidx.compose.ui.graphics.Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                     ) {
                         Column(Modifier.padding(14.dp)) {
                             Text(name, style = MaterialTheme.typography.titleMedium)

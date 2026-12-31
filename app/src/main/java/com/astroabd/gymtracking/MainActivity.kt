@@ -8,7 +8,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,11 +19,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -39,37 +36,25 @@ class MainActivity : ComponentActivity() {
             viewModelFactory { initializer { WorkoutViewModel(application as WorkoutApplication) } }
         }
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Ice)) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = Color(0xFF04070E),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    WorkoutScreen(model)
-                }
-            }
+            GymTheme { save -> WorkoutScreen(model, save) }
         }
     }
 }
 
-private val Ice = Color(0xFF81E3FF)
 private val Success = Color(0xFF76E8BE)
-private val Panel = Color(0xAD142236)
 
 @Composable
-private fun WorkoutScreen(model: WorkoutViewModel) {
+private fun WorkoutScreen(model: WorkoutViewModel, save: (Appearance) -> Unit) {
     val session by model.session.collectAsStateWithLifecycle()
     val active = session
-    val backdrop = Brush.verticalGradient(listOf(Color(0xFF132D49), Color(0xFF090D19), Color.Black))
+    var settings by rememberSaveable { mutableStateOf(false) }
     Column(
-        Modifier.background(backdrop).safeDrawingPadding().imePadding()
+        Modifier.ambientLight(active == null && !settings).safeDrawingPadding().imePadding()
             .wrapContentWidth().widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 20.dp),
     ) {
-        Text(
-            "GYM TRACKER", color = Ice, letterSpacing = 3.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(vertical = 20.dp), style = MaterialTheme.typography.labelLarge,
-        )
+        Brand(if (active == null && !settings) ({ settings = true }) else null)
         when {
+            settings -> AppearanceSettings({ settings = false }, save)
             active == null -> Home(model)
             active.needsLoad -> {
                 BackHandler { model.home() }
@@ -104,14 +89,19 @@ private fun Home(model: WorkoutViewModel) {
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
         item {
-            Text("Your training", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-        }
-        item {
-            Button(
-                onClick = { if (unfinished == null) model.start() else model.open(unfinished.workout) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
-            ) {
-                Text(if (unfinished == null) "Start workout" else "Resume workout", style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.fillMaxWidth().padding(top = 20.dp).glass(selected = true).padding(24.dp)) {
+                Text("Your training", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                if (unfinished != null) {
+                    Text("${unfinished.firstExercise} · ${unfinished.setCount} completed", color = MaterialTheme.colorScheme.primary)
+                }
+                PlateEmblem()
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = { if (unfinished == null) model.start() else model.open(unfinished.workout) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                ) {
+                    Text(if (unfinished == null) "Start workout" else "Resume workout", style = MaterialTheme.typography.titleMedium)
+                }
             }
         }
         if (unfinished != null && needsReview) item {
@@ -128,11 +118,12 @@ private fun Home(model: WorkoutViewModel) {
             val count = if (entry.setCount == 1) "1 set" else "${entry.setCount} sets"
             Surface(
                 onClick = { model.open(entry.workout) },
-                shape = RoundedCornerShape(20.dp), color = Panel, modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp), color = Color.Transparent, contentColor = Color.White,
+                modifier = Modifier.fillMaxWidth().glass(),
             ) {
                 Column(Modifier.padding(20.dp)) {
                     Text("${entry.firstExercise} · $count", style = MaterialTheme.typography.titleLarge)
-                    Text(entry.workout.dateLabel(), color = Ice)
+                    Text(entry.workout.dateLabel(), color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -146,14 +137,17 @@ private fun ExerciseResults(session: Session, model: WorkoutViewModel? = null) {
     val byPosition = session.sets.groupBy { it.exercisePosition }
     session.exercises.forEachIndexed { index, name ->
         val sets = byPosition[index].orEmpty()
-        Surface(shape = RoundedCornerShape(20.dp), color = Panel, modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            shape = RoundedCornerShape(24.dp), color = Color.Transparent, contentColor = Color.White,
+            modifier = Modifier.fillMaxWidth().glass(selected = model != null && session.position == index),
+        ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                 val expanded = model == null || session.position == index
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f).then(if (model == null) Modifier else
                             Modifier.clickable { model.expand(index) }).padding(vertical = 9.dp))
-                    if (model != null) Text(if (expanded) "−  ${sets.size}" else "+  ${sets.size}", color = Ice)
+                    if (model != null) Text(if (expanded) "−  ${sets.size}" else "+  ${sets.size}", color = MaterialTheme.colorScheme.primary)
                 }
                 if (sets.isEmpty() && session.workout.finishedAt != null) Text("No sets logged")
                 (if (expanded) sets else sets.takeLast(1)).forEach { set ->
@@ -177,7 +171,7 @@ private fun Summary(session: Session, model: WorkoutViewModel) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("Workout complete", style = MaterialTheme.typography.headlineMedium)
-        Text(workout.dateLabel(), color = Ice)
+        Text(workout.dateLabel(), color = MaterialTheme.colorScheme.primary)
         DurationLabel(workout, requireNotNull(workout.finishedAt))
         ExerciseResults(session)
         var deleting by remember(workout.id) { mutableStateOf(false) }
@@ -234,7 +228,10 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
     ) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, androidx.compose.ui.Alignment.CenterVertically) {
             Text("Workout", style = MaterialTheme.typography.headlineMedium)
-            Text("${active.sets.size} sets · ${active.sets.sumOf { it.reps.toLong() }} reps", color = Ice)
+            val count = active.sets.size
+            val reps = active.sets.sumOf { it.reps.toLong() }
+            Text("$count ${if (count == 1) "set" else "sets"} · $reps ${if (reps == 1L) "rep" else "reps"}",
+                color = MaterialTheme.colorScheme.primary)
         }
         ExerciseResults(active, if (active.voiceDraft == null) model else null)
         if (active.voiceDraft == null) {
@@ -250,9 +247,11 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
                 }
             }
             if (load != null) {
-                Text("Target · $exercise" + load.convention.label.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
-                    style = MaterialTheme.typography.labelLarge, color = Ice)
-                entries.SaveableStateProvider("${active.position}:$exercise:$load") { SetEntry(active, load, model) }
+                Column(Modifier.fillMaxWidth().glass().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Target · $exercise" + load.convention.label.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    entries.SaveableStateProvider("${active.position}:$exercise:$load") { SetEntry(active, load, model) }
+                }
             }
         }
         VoiceEntry(active, model)
