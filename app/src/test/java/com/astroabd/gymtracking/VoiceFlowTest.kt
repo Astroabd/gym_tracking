@@ -351,7 +351,7 @@ class VoiceFlowTest {
         visible("Working · 80 kg × 8")
         say("hammer curl 15 times 9")
         visible("Dumbbell hammer curl")
-        visible("Working · 15 kg × 9")
+        visible("Working · 15 kg × 9 · each hand · 30 kg combined")
     }
 
     @Test
@@ -396,5 +396,20 @@ class VoiceFlowTest {
         visible("Undo the last action?")
         tap("Apply change")
         visible("Working · 80 kg × 8")
+    }
+
+    @Test
+    fun spokenPoundsApplyToOneEntryOnly() {
+        tap("Start workout")
+        val first = listen()
+        ui.runOnIdle { first.triggerOnResults(recognition("bench 135 pounds for 8")) }
+        visible("Working · 135 lb × 8")
+        visible("Weight (kg)")
+        val second = listen()
+        ui.runOnIdle { second.triggerOnResults(recognition("65 by ten")) }
+        visible("Working · 65 kg × 10")
+        tap("Finish workout")
+        visible("Working · 135 lb × 8")
+        visible("Working · 65 kg × 10")
     }
 }

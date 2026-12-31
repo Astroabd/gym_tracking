@@ -154,7 +154,7 @@ private fun ExerciseResults(session: Session, edit: ((CompletedSet) -> Unit)? = 
                 if (sets.isEmpty() && session.workout.finishedAt != null) Text("No sets logged")
                 sets.forEach { set ->
                     Text(
-                        "${set.type} · ${set.weight} ${set.unit} × ${set.reps}",
+                        "${set.type} · ${set.measurement()}",
                         modifier = if (edit == null) Modifier else Modifier.fillMaxWidth().clickable { edit(set) }.padding(vertical = 8.dp),
                         color = Success, style = MaterialTheme.typography.titleMedium,
                     )
@@ -212,6 +212,12 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
         EditSet(it, active, model)
         return
     }
+    var configuring by rememberSaveable { mutableStateOf(false) }
+    val exercise = active.exercises.lastOrNull()
+    if (configuring && exercise != null) {
+        LoadSettings(exercise, model.loads) { configuring = false }
+        return
+    }
     val scroll = rememberScrollState()
     LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
     Column(
@@ -226,8 +232,13 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
                 TextButton({ model.reverse(true) }, enabled = !active.saving && active.redo.isNotEmpty()) { Text("Redo") }
             }
         }
-        if (active.exercises.isNotEmpty() && active.voiceDraft == null) {
-            key(active.exercises.size) { SetEntry(active, model::record) }
+        if (exercise != null && active.voiceDraft == null) {
+            val load = model.loads.forExercise(exercise)
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, androidx.compose.ui.Alignment.CenterVertically) {
+                Text(load.convention.label, modifier = Modifier.weight(1f))
+                TextButton({ configuring = true }) { Text("Load settings") }
+            }
+            key(active.exercises.size, load) { SetEntry(active, load, model::record) }
         }
         VoiceEntry(active, model)
         if (active.voiceDraft != null) {
@@ -254,14 +265,14 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
 }
 
 @Composable
-private fun SetEntry(active: Session, onLog: (String, String) -> Unit) {
+private fun SetEntry(active: Session, load: Load, onLog: (String, String) -> Unit) {
     var weight by rememberSaveable { mutableStateOf("") }
     var reps by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             weight, { weight = it }, Modifier.weight(1f),
-            label = { Text("Weight (kg)") }, singleLine = true,
+            label = { Text("Weight (${load.unit})") }, singleLine = true,
             textStyle = MaterialTheme.typography.headlineMedium,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         )

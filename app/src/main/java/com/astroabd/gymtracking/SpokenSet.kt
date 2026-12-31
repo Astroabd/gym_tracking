@@ -1,8 +1,8 @@
 package com.astroabd.gymtracking
 
-data class SetDraft(val exercise: String, val weight: String, val reps: String, val type: String = "Working")
+data class SetDraft(val exercise: String, val weight: String, val reps: String, val type: String = "Working", val unit: String? = null)
 
-data class SetValues(val kg: String, val reps: Int)
+data class SetValues(val weight: String, val reps: Int)
 
 fun validatedSet(weight: String, reps: String): SetValues? {
     val kg = weight.trim().replace(',', '.')
@@ -56,7 +56,7 @@ private fun weight(text: String): String? {
 private val exerciseNames = catalog.flatMap { exercise -> exercise.keys.map { it to exercise.name } }
     .sortedByDescending { it.first.length }
 
-private val singleSet = Regex("""(.+?) *(?:kg|kilos?|kilograms?)?\s*(?:for|by|times|(?<![a-z])x(?![a-z])|×)\s*(.+?)(?: reps?)?""")
+private val singleSet = Regex("""(.+?) *(kg|kilos?|kilograms?|lbs?|pounds?)?\s*(?:for|by|times|(?<![a-z])x(?![a-z])|×)\s*(.+?)(?: reps?)?""")
 
 fun spokenCount(words: String) = whole(words)?.takeIf { it > 0 }
 
@@ -77,14 +77,20 @@ fun parseSet(text: String, selected: String?): SetDraft? {
     val numbers = named?.let { input.drop(it.first.length + 1) } ?: input
     val match = singleSet.matchEntire(numbers) ?: return null
     val kg = weight(match.groupValues[1]) ?: return null
-    val reps = whole(match.groupValues[2])?.takeIf { it > 0 } ?: return null
-    return SetDraft(exercise, kg.toBigDecimal().stripTrailingZeros().toPlainString(), reps.toString(), type)
+    val unit = when (match.groupValues[2].firstOrNull()) {
+        null -> null
+        'k' -> "kg"
+        else -> "lb"
+    }
+    val reps = whole(match.groupValues[3])?.takeIf { it > 0 } ?: return null
+    return SetDraft(exercise, kg.toBigDecimal().stripTrailingZeros().toPlainString(), reps.toString(), type, unit)
 }
 
 // Provisional review thresholds. A confirmed set is still allowed.
-fun SetDraft.unusual(previousKg: String?): Boolean {
-    val kg = weight.toDouble()
+fun SetDraft.unusual(recent: CompletedSet?, enteredUnit: String): Boolean {
+    fun kilos(value: String, unit: String) = value.toDouble() * if (unit == "lb") 0.45359237 else 1.0
+    val kg = kilos(weight, enteredUnit)
     if (kg < 1 || kg > 250 || reps.toInt() > 30) return true
-    val previous = previousKg?.toDoubleOrNull() ?: return false
+    val previous = recent?.let { kilos(it.weight, it.unit) } ?: return false
     return kg > previous * 1.5 || kg < previous * 0.5
 }

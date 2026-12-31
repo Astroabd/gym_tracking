@@ -1,6 +1,7 @@
 package com.astroabd.gymtracking
 
 import androidx.activity.compose.BackHandler
+import androidx.core.content.edit
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -78,13 +79,13 @@ fun ExerciseLibrary(model: WorkoutViewModel, close: () -> Unit) {
                             Text(name, style = MaterialTheme.typography.titleMedium)
                             Text("${item.muscle} · ${item.equipment}", color = MaterialTheme.colorScheme.primary)
                             prior[name]?.forEach { row ->
-                                Text("Previous · ${row.result.weight} ${row.result.unit} × ${row.result.reps}")
+                                Text("Previous · ${row.result.measurement()}")
                             }
                         }
                     }
                     IconToggleButton(favorite, {
                         favorites = if (it) favorites + name else favorites - name
-                        prefs.edit().putStringSet("favorites", favorites).apply()
+                        prefs.edit { putStringSet("favorites", favorites) }
                     }, Modifier.semantics { contentDescription = "Favorite $name" }) {
                         Text(if (favorite) "★" else "☆", fontSize = 26.sp)
                     }

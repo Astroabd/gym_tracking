@@ -48,6 +48,7 @@ data class CompletedSet(
     val reps: Int,
     val unit: String = "kg",
     val type: String = "Working",
+    @ColumnInfo(defaultValue = "'Total'") val convention: Convention = Convention.Total,
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
 )
 
@@ -74,12 +75,12 @@ abstract class WorkoutLog {
     protected abstract suspend fun insert(set: CompletedSet)
 
     @Query("""
-        SELECT s.weight FROM CompletedSet s JOIN ExerciseOccurrence e
+        SELECT s.* FROM CompletedSet s JOIN ExerciseOccurrence e
         ON e.workoutId = s.workoutId AND e.position = s.exercisePosition
-        WHERE e.name = :exercise AND s.type = 'Working' AND s.unit = 'kg'
+        WHERE e.name = :exercise AND s.type = 'Working' AND s.convention = :convention
         ORDER BY s.id DESC LIMIT 1
     """)
-    abstract suspend fun recentWeight(exercise: String): String?
+    abstract suspend fun recentWeight(exercise: String, convention: Convention): CompletedSet?
 
     @Query("""
         SELECT s.*, e.name, w.startedAt FROM CompletedSet s JOIN ExerciseOccurrence e
@@ -164,8 +165,8 @@ abstract class WorkoutLog {
     }
 }
 
-@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class], version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class], version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class WorkoutDatabase : RoomDatabase() {
     abstract fun log(): WorkoutLog

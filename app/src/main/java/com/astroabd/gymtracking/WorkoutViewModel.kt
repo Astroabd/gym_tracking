@@ -38,6 +38,7 @@ data class Session(
 }
 
 class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
+    val loads = LoadPreferences(app)
     private val database = Room.databaseBuilder(app, WorkoutDatabase::class.java, "training.db").build()
     private val log = database.log()
     private val current = MutableStateFlow<Session?>(null)
@@ -212,6 +213,8 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
     ) {
         if (before.saving || before.needsLoad || before.workout.finishedAt != null) return
         val exercise = draft.exercise
+        val load = loads.forExercise(exercise)
+        val unit = draft.unit ?: load.unit
         val values = validatedSet(draft.weight, draft.reps)
         if (values == null) {
             current.value = before.copy(error = "Enter a non-negative weight and a positive rep count.")
@@ -222,7 +225,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         withStorage(before, "Set not saved. Try again.", retry) {
             if (checkHistory) {
                 val unusual = try {
-                    draft.unusual(log.recentWeight(exercise))
+                    draft.unusual(log.recentWeight(exercise, load.convention), unit)
                 } catch (_: SQLiteException) {
                     true
                 }
@@ -231,7 +234,10 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
             val active = if (before.exercises.lastOrNull() == exercise) before
                 else before.copy(exercises = before.exercises + exercise)
             val workout = active.markTrainingAction()
-            val set = CompletedSet(workout.id, active.exercises.lastIndex, values.kg, values.reps, type = draft.type)
+            val set = CompletedSet(
+                workout.id, active.exercises.lastIndex, values.weight, values.reps,
+                unit = unit, type = draft.type, convention = load.convention,
+            )
             val results = log.record(workout, active.occurrences, set)
             active.copy(workout = workout, continuedAt = null, sets = results, voiceDraft = null, error = null)
                 .changedFrom(before)
@@ -291,7 +297,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
             current.value = active.copy(error = "Check weight and reps.")
             return
         }
-        replaceRow(row, row.copy(weight = values.kg, reps = values.reps, type = type))
+        replaceRow(row, row.copy(weight = values.weight, reps = values.reps, type = type))
     }
 
     fun replaceRow(row: CompletedSet, replacement: CompletedSet?) {
