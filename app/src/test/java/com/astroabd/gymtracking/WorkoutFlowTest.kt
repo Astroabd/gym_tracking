@@ -1,6 +1,9 @@
 package com.astroabd.gymtracking
 
 import android.provider.Settings
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -9,14 +12,21 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.lifecycle.Lifecycle
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+class TrainingDay : WorkoutApplication() {
+    override val clock get() = Clock.fixed(now, ZoneOffset.UTC)
+    var now: Instant = Instant.parse("2026-03-05T19:00:00Z")
+}
+
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w412dp-h915dp")
+@Config(application = TrainingDay::class, sdk = [35], qualifiers = "w412dp-h915dp")
 class WorkoutFlowTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
@@ -37,11 +47,15 @@ class WorkoutFlowTest {
         result("80 kg × 10")
         tap("Add exercise")
         tap("Squat")
+        waitFor("Squat")
         ui.onNodeWithText("Squat").assertIsDisplayed()
         result("80 kg × 10")
     }
 
-    private fun tap(text: String) = ui.onNodeWithText(text).performClick()
+    private fun tap(text: String) {
+        waitFor(text)
+        ui.onNodeWithText(text).performClick()
+    }
 
     private fun startBench() {
         tap("Start workout")
@@ -67,6 +81,7 @@ class WorkoutFlowTest {
         result("80 kg × 10")
         tap("Add exercise")
         tap("Squat")
+        waitFor("Squat")
         log("62.5", "8")
         result("62.5 kg × 8")
         tap("Finish workout")
@@ -105,6 +120,7 @@ class WorkoutFlowTest {
         tap("Start workout")
         tap("Add exercise")
         tap("Squat")
+        waitFor("Squat")
         log("60", "8")
         result("60 kg × 8")
         tap("Finish workout")
@@ -152,6 +168,7 @@ class WorkoutFlowTest {
         ui.onNodeWithText("Finish workout").assertDoesNotExist()
         tap("Add exercise")
         tap("Squat")
+        waitFor("Squat")
         ui.onNodeWithText(message).assertDoesNotExist()
         log("82,50", "8")
         result("82.50 kg × 8")
@@ -168,6 +185,7 @@ class WorkoutFlowTest {
         result("80 kg × 10")
         tap("Add exercise")
         tap("Squat")
+        waitFor("Squat")
         tap("Finish workout")
         waitFor("Workout complete")
         ui.onNodeWithText("Squat").assertIsDisplayed()
@@ -178,5 +196,183 @@ class WorkoutFlowTest {
         result("80 kg × 10")
         ui.onNodeWithText("Squat").assertIsDisplayed()
         ui.onNodeWithText("No sets logged").assertIsDisplayed()
+    }
+
+    @Test
+    fun interruptedWorkoutResumesOnlyOnceAndLeavesHomeAfterFinish() {
+        startBench()
+        log("80", "10")
+        result("80 kg × 10")
+        tap("Add exercise")
+        tap("Squat")
+        waitFor("Squat")
+        log("60", "8")
+        result("60 kg × 8")
+        ui.activityRule.scenario.close()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor("Resume workout")
+            ui.onNodeWithText("Start workout").assertDoesNotExist()
+            tap("Resume workout")
+            result("80 kg × 10")
+            result("60 kg × 8")
+            log("65", "6")
+            result("65 kg × 6")
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor("Resume workout")
+            tap("Resume workout")
+            result("80 kg × 10")
+            result("60 kg × 8")
+            result("65 kg × 6")
+            tap("Finish workout")
+            waitFor("Workout complete")
+            tap("Home")
+            waitFor("Bench press · 3 sets")
+            ui.onNodeWithText("Resume workout").assertDoesNotExist()
+            ui.onNodeWithText("Start workout").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun overnightReminderWaitsForConfirmationAndExcludesTheOvernightGap() {
+        val day = ui.activity.application as TrainingDay
+        startBench()
+        day.now = Instant.parse("2026-03-05T19:35:00Z")
+        log("80", "10")
+        result("80 kg × 10")
+        day.now = Instant.parse("2026-03-05T19:42:00Z")
+        log("85", "6")
+        result("85 kg × 6")
+        ui.activityRule.scenario.close()
+        day.now = Instant.parse("2026-03-06T08:00:00Z")
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor("Still training?")
+            ui.onNodeWithText("Resume workout").assertIsDisplayed()
+            ui.onNodeWithText("Workout complete").assertDoesNotExist()
+            tap("Review end time")
+            waitFor("End · 2026-03-05 19:42")
+            ui.onNodeWithText("End · 2026-03-05 19:42").assertIsDisplayed()
+            ui.onNodeWithText("Duration · 42 min").assertIsDisplayed()
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tap("Review end time")
+            tap("Confirm finish")
+            waitFor("Workout complete")
+            ui.onNodeWithText("Duration · 42 min").assertIsDisplayed()
+            result("80 kg × 10")
+            result("85 kg × 6")
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tap("Bench press · 2 sets")
+            waitFor("Workout complete")
+            ui.onNodeWithText("Duration · 42 min").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun adjustDurationWithoutMovingBeforeLastSetOrPastNow() {
+        val day = ui.activity.application as TrainingDay
+        startBench()
+        day.now = Instant.parse("2026-03-05T19:30:00Z")
+        log("80", "10")
+        result("80 kg × 10")
+        ui.activityRule.scenario.close()
+        day.now = Instant.parse("2026-03-05T21:00:00Z")
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tap("Review end time")
+            waitFor("Duration · 30 min")
+            val field = ui.onNodeWithText("Duration (minutes)")
+            field.performTextReplacement("29")
+            ui.onNodeWithText("Confirm finish").assertIsNotEnabled()
+            field.performTextReplacement("121")
+            ui.onNodeWithText("Confirm finish").assertIsNotEnabled()
+            field.performTextReplacement("48")
+            ui.onNodeWithText("End · 2026-03-05 19:48").assertIsDisplayed()
+            tap("Confirm finish")
+            waitFor("Workout complete")
+            ui.onNodeWithText("Duration · 48 min").assertIsDisplayed()
+            result("80 kg × 10")
+        }
+    }
+
+    @Test
+    fun warmReturnOffersReviewOrContinuedTrainingInsteadOfFinishingAtWakeTime() {
+        val day = ui.activity.application as TrainingDay
+        startBench()
+        day.now = Instant.parse("2026-03-05T19:25:00Z")
+        log("80", "10")
+        result("80 kg × 10")
+        val activity = ui.activityRule.scenario
+        activity.moveToState(Lifecycle.State.CREATED)
+        day.now = Instant.parse("2026-03-06T08:00:00Z")
+        activity.moveToState(Lifecycle.State.RESUMED)
+        waitFor("Still training?")
+        ui.onNodeWithText("Finish workout").assertDoesNotExist()
+        tap("Review end time")
+        waitFor("Duration · 25 min")
+        tap("Continue training")
+        result("80 kg × 10")
+        log("85", "5")
+        result("85 kg × 5")
+        ui.onNodeWithText("Still training?").assertDoesNotExist()
+        tap("Finish workout")
+        waitFor("Workout complete")
+        result("80 kg × 10")
+        result("85 kg × 5")
+    }
+
+    @Test
+    fun configurableReminderCanBePostponedWithoutChangingTheLastTrainingTime() {
+        val day = ui.activity.application as TrainingDay
+        startBench()
+        day.now = Instant.parse("2026-03-05T19:10:00Z")
+        log("80", "10")
+        result("80 kg × 10")
+        tap("Reminder · 60 min")
+        tap("15 min")
+        waitFor("Reminder · 15 min")
+        ui.activityRule.scenario.close()
+        day.now = Instant.parse("2026-03-05T19:26:00Z")
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tap("Remind in 15 min")
+            ui.waitUntil(5_000) {
+                ui.onAllNodesWithText("Still training?").fetchSemanticsNodes().isEmpty()
+            }
+        }
+        day.now = Instant.parse("2026-03-05T19:40:00Z")
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor("Resume workout")
+            ui.onNodeWithText("Still training?").assertDoesNotExist()
+        }
+        day.now = Instant.parse("2026-03-05T19:42:00Z")
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tap("Review end time")
+            waitFor("Duration · 10 min")
+            ui.onNodeWithText("End · 2026-03-05 19:10").assertIsDisplayed()
+            tap("Continue training")
+            result("80 kg × 10")
+        }
+    }
+
+    @Test
+    fun lastTrainingActionIncludesChoosingTheNextExerciseAfterASavedSet() {
+        val day = ui.activity.application as TrainingDay
+        startBench()
+        day.now = Instant.parse("2026-03-05T19:10:00Z")
+        log("80", "10")
+        result("80 kg × 10")
+        day.now = Instant.parse("2026-03-05T19:14:00Z")
+        tap("Add exercise")
+        tap("Squat")
+        waitFor("Squat")
+        ui.activityRule.scenario.close()
+        day.now = Instant.parse("2026-03-06T08:00:00Z")
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tap("Review end time")
+            waitFor("Duration · 14 min")
+            tap("Continue training")
+            result("80 kg × 10")
+            ui.onNodeWithText("Squat").assertIsDisplayed()
+        }
     }
 }

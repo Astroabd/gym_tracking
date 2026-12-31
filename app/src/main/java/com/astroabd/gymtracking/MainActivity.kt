@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val model by viewModels<WorkoutViewModel> {
-            viewModelFactory { initializer { WorkoutViewModel(application) } }
+            viewModelFactory { initializer { WorkoutViewModel(application as WorkoutApplication) } }
         }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Ice)) {
@@ -66,6 +66,9 @@ private fun WorkoutScreen(model: WorkoutViewModel) {
         )
         when {
             active == null -> Home(model)
+            active.workout.finishedAt == null && active.exercises.isEmpty() && active.saving ->
+                CircularProgressIndicator()
+            active.reviewing -> EndReview(active, model)
             active.workout.finishedAt == null -> Logging(active, model)
             else -> Summary(active, model)
         }
@@ -74,7 +77,15 @@ private fun WorkoutScreen(model: WorkoutViewModel) {
 
 @Composable
 private fun Home(model: WorkoutViewModel) {
-    val history by model.history.collectAsStateWithLifecycle(emptyList())
+    val workouts by model.history.collectAsStateWithLifecycle(initialValue = null)
+    val entries = workouts
+    if (entries == null) {
+        CircularProgressIndicator()
+        return
+    }
+    val unfinished = entries.firstOrNull { it.workout.finishedAt == null }
+    val needsReview = unfinished != null && isDue(unfinished.workout.remindAt, model)
+    val history = entries.filter { it.workout.finishedAt != null }
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(bottom = 24.dp),
@@ -83,9 +94,19 @@ private fun Home(model: WorkoutViewModel) {
             Text("Your training", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         }
         item {
-            Button(onClick = model::start, modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)) {
-                Text("Start workout", style = MaterialTheme.typography.titleMedium)
+            Button(
+                onClick = { if (unfinished == null) model.start() else model.open(unfinished.workout) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+            ) {
+                Text(if (unfinished == null) "Start workout" else "Resume workout", style = MaterialTheme.typography.titleMedium)
             }
+        }
+        if (unfinished != null && needsReview) item {
+            Text("Still training?", style = MaterialTheme.typography.titleLarge)
+            OutlinedButton(onClick = { model.open(unfinished.workout, reviewing = true) }) {
+                Text("Review end time")
+            }
+            TextButton(onClick = { model.snooze(unfinished.workout) }) { Text("Remind in 15 min") }
         }
         if (history.isNotEmpty()) item {
             Text("Saved workouts", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
@@ -143,6 +164,7 @@ private fun Summary(session: Session, model: WorkoutViewModel) {
         }
         Text("Workout complete", style = MaterialTheme.typography.headlineMedium)
         Text(workout.dateLabel(), color = Ice)
+        DurationLabel(workout, requireNotNull(workout.finishedAt))
         ExerciseResults(session)
         var deleting by remember(workout.id) { mutableStateOf(false) }
         session.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -169,6 +191,8 @@ private fun Summary(session: Session, model: WorkoutViewModel) {
 
 @Composable
 private fun Logging(active: Session, model: WorkoutViewModel) {
+    BackHandler { model.home() }
+    val needsReview = active.sets.isNotEmpty() && isDue(active.workout.reviewAt, model)
     var picking by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
     LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
@@ -184,11 +208,20 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
         OutlinedButton(
             onClick = { picking = true }, enabled = !active.saving, modifier = Modifier.fillMaxWidth(),
         ) { Text("Add exercise") }
-        if (active.sets.isNotEmpty()) {
+        if (needsReview) {
+            if (isDue(active.workout.remindAt, model)) {
+                Text("Still training?", style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = { model.snooze(active.workout) }) { Text("Remind in 15 min") }
+            }
+            OutlinedButton(onClick = { model.reviewEnd(true) }, enabled = !active.saving) {
+                Text("Review end time")
+            }
+        } else if (active.sets.isNotEmpty()) {
             TextButton(
-                onClick = model::finish, enabled = !active.saving, modifier = Modifier.fillMaxWidth(),
+                onClick = { model.finish() }, enabled = !active.saving, modifier = Modifier.fillMaxWidth(),
             ) { Text("Finish workout") }
         }
+        if (active.sets.isNotEmpty()) ReminderInterval(active, model)
     }
     if (picking) {
         AlertDialog(
