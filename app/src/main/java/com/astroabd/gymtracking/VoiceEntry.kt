@@ -98,11 +98,11 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
         }
     }
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().glass().padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OutlinedButton(
+        FilledTonalButton(
             onClick = {
                 when {
                     !canCheckSpeech(context) ->

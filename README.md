@@ -72,7 +72,7 @@ Try “bench 135 pounds for eight” with kg selected. Check the original pounds
 
 **Plan previous sequence** stages the previous workout’s rows for the selected exercise, including warm-ups and drops. Each tap on Log set commits one target. Stop replay to return to regular entry.
 
-Tap an exercise name to collapse or expand it. The collapsed card keeps a shortcut to its last result. The expanded card lists all completed sets. The target below the overview is editable. A dated working set is suggested only for the same variation, unit and convention. Tap **Log set** once to accept. Switch between weight and reps, use plus or minus, swipe the adjustment strip, or enter numbers directly. Switch cards and back to verify each draft. Try large text and one-handed adjustments on the target phone.
+Tap an exercise name to collapse or expand it. The collapsed card keeps a shortcut to its last result. The expanded card groups the illustration, editable target and completed results. A dated working set is suggested only for the same variation, unit and convention. Tap **Log set** once to accept. Use either dial’s plus and minus buttons, swipe across its value or enter numbers directly. Tap **All sets** to expand the completed rows. Switch cards and back to verify each draft. Try large text and one-handed adjustments on the target phone.
 
 ## Appearance (#9)
 

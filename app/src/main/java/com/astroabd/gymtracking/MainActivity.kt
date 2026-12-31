@@ -7,7 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -52,7 +51,7 @@ private fun WorkoutScreen(model: WorkoutViewModel, save: (Appearance) -> Unit) {
         Modifier.ambientLight(active == null && !settings).safeDrawingPadding().imePadding()
             .wrapContentWidth().widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 20.dp),
     ) {
-        Brand(if (active == null && !settings) ({ settings = true }) else null)
+        if (active == null && !settings) Brand { settings = true }
         when {
             settings -> AppearanceSettings({ settings = false }, save)
             active == null -> Home(model)
@@ -89,18 +88,24 @@ private fun Home(model: WorkoutViewModel) {
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
         item {
-            Column(Modifier.fillMaxWidth().padding(top = 20.dp).glass(selected = true).padding(24.dp)) {
-                Text("Your training", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                if (unfinished != null) {
-                    Text("${unfinished.firstExercise} · ${unfinished.setCount} completed", color = MaterialTheme.colorScheme.primary)
+            Week(model, entries)
+        }
+        item {
+            Column(Modifier.fillMaxWidth().glass(selected = true).padding(18.dp)) {
+                Text(if (unfinished == null) "NEXT SESSION" else "IN PROGRESS", style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary)
+                Box(Modifier.fillMaxWidth().heightIn(min = 192.dp)) {
+                    LiftArt(Modifier.align(androidx.compose.ui.Alignment.CenterEnd).fillMaxWidth(.65f).height(206.dp),
+                        "Dumbbell", 25f, null, "kg", hero = true)
+                    Column(Modifier.fillMaxWidth(.55f)) {
+                        Text("Your training", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        if (unfinished != null) {
+                            Text("${unfinished.firstExercise} · ${unfinished.setCount} completed", color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                 }
-                PlateEmblem()
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = { if (unfinished == null) model.start() else model.open(unfinished.workout) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
-                ) {
-                    Text(if (unfinished == null) "Start workout" else "Resume workout", style = MaterialTheme.typography.titleMedium)
+                PrimaryAction(if (unfinished == null) "Start workout" else "Resume workout", true) {
+                    if (unfinished == null) model.start() else model.open(unfinished.workout)
                 }
             }
         }
@@ -133,30 +138,15 @@ private fun Home(model: WorkoutViewModel) {
 private fun Workout.dateLabel(): String = DateFormat.getDateTimeInstance().format(Date(startedAt))
 
 @Composable
-private fun ExerciseResults(session: Session, model: WorkoutViewModel? = null) {
+private fun ExerciseResults(session: Session) {
     val byPosition = session.sets.groupBy { it.exercisePosition }
     session.exercises.forEachIndexed { index, name ->
         val sets = byPosition[index].orEmpty()
-        Surface(
-            shape = RoundedCornerShape(24.dp), color = Color.Transparent, contentColor = Color.White,
-            modifier = Modifier.fillMaxWidth().glass(selected = model != null && session.position == index),
-        ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                val expanded = model == null || session.position == index
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f).then(if (model == null) Modifier else
-                            Modifier.clickable { model.expand(index) }).padding(vertical = 9.dp))
-                    if (model != null) Text(if (expanded) "−  ${sets.size}" else "+  ${sets.size}", color = MaterialTheme.colorScheme.primary)
-                }
-                if (sets.isEmpty() && session.workout.finishedAt != null) Text("No sets logged")
-                (if (expanded) sets else sets.takeLast(1)).forEach { set ->
-                    Text(
-                        "${set.type} · ${set.measurement()}",
-                        modifier = if (model == null) Modifier else Modifier.fillMaxWidth().clickable { model.edit(set) }.padding(vertical = 8.dp),
-                        color = Success, style = MaterialTheme.typography.titleMedium,
-                    )
-                }
+        Column(Modifier.fillMaxWidth().glass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            if (sets.isEmpty()) Text("No sets logged")
+            sets.forEach { set ->
+                Text("${set.type} · ${set.measurement()}", color = Success, style = MaterialTheme.typography.titleMedium)
             }
         }
     }
@@ -220,52 +210,36 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
     val scroll = rememberScrollState()
     LaunchedEffect(active.exercises.size, active.sets.size, active.voiceDraft) {
         // Changing a card's expansion only changes layout. Keep its current viewport.
-        scroll.scrollTo(scroll.maxValue)
+        if (active.continuedAt == null && active.position == active.exercises.lastIndex) {
+            scroll.scrollTo(scroll.maxValue)
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            val count = active.sets.size
+            val reps = active.sets.sumOf { it.reps.toLong() }
+            Text("$count ${if (count == 1) "set" else "sets"} · $reps ${if (reps == 1L) "rep" else "reps"}",
+                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            Text("Workout", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        }
+        if (!needsReview && active.sets.isNotEmpty() && active.voiceDraft == null) {
+            TextButton({ model.finish() }, modifier = Modifier.glass(), enabled = !active.saving) { Text("Finish workout") }
+        }
     }
     Column(
         Modifier.verticalScroll(scroll).padding(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, androidx.compose.ui.Alignment.CenterVertically) {
-            Text("Workout", style = MaterialTheme.typography.headlineMedium)
-            val count = active.sets.size
-            val reps = active.sets.sumOf { it.reps.toLong() }
-            Text("$count ${if (count == 1) "set" else "sets"} · $reps ${if (reps == 1L) "rep" else "reps"}",
-                color = MaterialTheme.colorScheme.primary)
-        }
-        ExerciseResults(active, if (active.voiceDraft == null) model else null)
         if (active.voiceDraft == null) {
-            val load = exercise?.let(model.loads::forExercise)
-            if (load != null || active.redo.isNotEmpty() || active.undo.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    TextButton({ model.reverse(false) }, enabled = !active.saving && active.undo.isNotEmpty()) { Text("Undo") }
-                    TextButton({ model.reverse(true) }, enabled = !active.saving && active.redo.isNotEmpty()) { Text("Redo") }
-                    if (load != null) {
-                        Spacer(Modifier.weight(1f))
-                        TextButton({ configuring = true }) { Text("Load settings") }
-                    }
-                }
-            }
-            if (load != null) {
-                Column(Modifier.fillMaxWidth().glass().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Target · $exercise" + load.convention.label.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
-                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    entries.SaveableStateProvider("${active.position}:$exercise:$load") { SetEntry(active, load, model) }
-                }
-            }
+            WorkoutCards(active, model, entries) { configuring = true }
         }
         VoiceEntry(active, model)
         if (active.voiceDraft != null) {
             if (active.sets.isNotEmpty()) ReminderInterval(active, model)
             return@Column
         }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = { picking = true }, enabled = !active.saving, modifier = Modifier.weight(1f),
-            ) { Text("Add exercise") }
-            if (!needsReview && active.sets.isNotEmpty()) {
-                TextButton({ model.finish() }, enabled = !active.saving, modifier = Modifier.weight(1f)) { Text("Finish workout") }
-            }
+        TextButton({ picking = true }, modifier = Modifier.fillMaxWidth().glass(), enabled = !active.saving) {
+            Text("Add exercise")
         }
         if (needsReview) {
             if (isDue(active.workout.remindAt, model)) {

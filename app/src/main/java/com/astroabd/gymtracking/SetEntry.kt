@@ -1,6 +1,8 @@
 package com.astroabd.gymtracking
 
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -8,7 +10,15 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.*
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.semantics
@@ -70,59 +80,96 @@ private fun TargetFields(
     var typedReps by rememberSaveable { mutableStateOf<String?>(null) }
     val weight = typedWeight ?: suggestion?.weight.orEmpty()
     val reps = typedReps ?: suggestion?.reps?.toString().orEmpty()
-    var adjustingReps by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
 
     Equipment(load, model.loads.bar(load.unit), weight) {
         typedWeight = it
-        adjustingReps = false
         focus.clearFocus()
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-            weight, { typedWeight = it }, Modifier.weight(1f).onFocusChanged { if (it.isFocused) adjustingReps = false },
-            shape = MaterialTheme.shapes.large, label = { Text("Weight (${load.unit})") }, singleLine = true,
-            textStyle = MaterialTheme.typography.headlineMedium,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        )
-        OutlinedTextField(
-            reps, { typedReps = it }, Modifier.weight(1f).onFocusChanged { if (it.isFocused) adjustingReps = true },
-            shape = MaterialTheme.shapes.large, label = { Text("Reps") }, singleLine = true,
-            textStyle = MaterialTheme.typography.headlineMedium,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        )
+    fun adjustWeight(direction: Int) { typedWeight = (typedWeight ?: weight).adjust(load.increment, direction) }
+    fun adjustReps(direction: Int) { typedReps = (typedReps ?: reps).adjust("1", direction) }
+    val fields: @Composable (Modifier) -> Unit = { bounds ->
+        Dial(bounds, "Weight (${load.unit})", "weight", weight, { typedWeight = it }, { direction -> adjustWeight(direction) })
+        Dial(bounds, "Reps", "reps", reps, { typedReps = it }, { direction -> adjustReps(direction) })
     }
-    fun step(direction: Int) {
-        if (adjustingReps) typedReps = (typedReps ?: reps).adjust("1", direction)
-        else typedWeight = (typedWeight ?: weight).adjust(load.increment, direction)
-    }
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        TextButton({ focus.clearFocus(); adjustingReps = !adjustingReps }) {
-            Text(if (adjustingReps) "Adjust weight" else "Adjust reps")
-        }
-        FilledTonalIconButton({ step(-1) }) { Text("−", style = MaterialTheme.typography.titleLarge) }
-        val update by rememberUpdatedState<(Int) -> Unit> { direction -> step(direction) }
-        Column(
-            Modifier.weight(1f).heightIn(min = 48.dp).semantics(mergeDescendants = true) {}.pointerInput(adjustingReps) {
-                var drag = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { drag = 0f },
-                    onDragEnd = { if (kotlin.math.abs(drag) > 16.dp.toPx()) update(if (drag > 0) 1 else -1) },
-                ) { change, distance -> change.consume(); drag += distance }
-            }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-        ) {
-            Text(if (adjustingReps) "1 rep" else "${load.increment} ${load.unit}", color = MaterialTheme.colorScheme.primary)
-            Text("Swipe to adjust", style = MaterialTheme.typography.labelSmall)
-        }
-        FilledTonalIconButton({ step(1) }) { Text("+", style = MaterialTheme.typography.titleLarge) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stack = LocalDensity.current.fontScale > 1.4f || maxWidth < 306.dp
+        if (stack) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { fields(Modifier.fillMaxWidth()) }
+        else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { fields(Modifier.weight(1f)) }
     }
     if (active.change == null) active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    Button(
-        onClick = {
-            focus.clearFocus()
-            model.record(weight, reps, planned)
-        },
-        enabled = !active.saving,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-    ) { Text("Log set", style = MaterialTheme.typography.titleMedium) }
+    ResultsStrip(active, model)
+    PrimaryAction("Log set", !active.saving) {
+        focus.clearFocus()
+        model.record(weight, reps, planned)
+    }
+}
+
+@Composable
+private fun Dial(
+    modifier: Modifier, label: String, name: String, value: String, change: (String) -> Unit, step: (Int) -> Unit,
+) {
+    val update by rememberUpdatedState(step)
+    val color = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(19.dp)
+    Column(
+        modifier.background(Color(0xE0061226), shape).border(1.dp, Color(0x5067B5ED), shape)
+            .padding(vertical = 6.dp)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val start = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var horizontal = false
+                    var distance = 0f
+                    while (true) {
+                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == start.id } ?: break
+                        val delta = change.position - start.position
+                        if (!horizontal && kotlin.math.abs(delta.y) > viewConfiguration.touchSlop) break
+                        if (kotlin.math.abs(delta.x) > viewConfiguration.touchSlop) horizontal = true
+                        if (horizontal) {
+                            distance = delta.x
+                            change.consume()
+                        }
+                        if (!change.pressed) {
+                            if (kotlin.math.abs(distance) > 24.dp.toPx()) update(if (distance > 0) 1 else -1)
+                            break
+                        }
+                    }
+                }
+            }, horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box {
+            BasicTextField(
+                value, change, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = if (name == "reps") KeyboardType.Number else KeyboardType.Decimal),
+                textStyle = MaterialTheme.typography.titleLarge.copy(
+                    color = Color.White, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold,
+                    fontSize = (if (value.length >= 5) 17 else if (value.length >= 4) 20 else 25).sp,
+                ), cursorBrush = SolidColor(color),
+                decorationBox = { input ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(label, style = MaterialTheme.typography.labelMedium, color = Color(0xffccdfec))
+                        Box(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 47.dp), contentAlignment = Alignment.Center) {
+                            if (value.isBlank()) Text("—", color = Color(0xff9fbed5))
+                            Box(Modifier.fillMaxWidth()) { input() }
+                        }
+                    }
+                },
+            )
+            Row(Modifier.fillMaxWidth().align(Alignment.BottomCenter), Arrangement.SpaceBetween, Alignment.Bottom) {
+                // Buttons overlay the ends of the value row while the center stays editable.
+                DialStep("Decrease $name", "−") { step(-1) }
+                DialStep("Increase $name", "+") { step(1) }
+        }
+        }
+    }
+}
+
+@Composable
+private fun DialStep(label: String, symbol: String, click: () -> Unit) {
+    Box(Modifier.size(48.dp).semantics { contentDescription = label }.clickable(onClick = click),
+        contentAlignment = Alignment.Center) {
+        Box(Modifier.size(39.dp).glass(), contentAlignment = Alignment.Center) {
+            Text(symbol, fontSize = 23.sp, color = MaterialTheme.colorScheme.primary)
+        }
+    }
 }
