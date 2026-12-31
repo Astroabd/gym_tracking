@@ -11,9 +11,9 @@ fun validatedSet(weight: String, reps: String): SetValues? {
     return SetValues(kg, count)
 }
 
-fun SetDraft.needsReview(alternatives: List<String>, confidence: Float?, selected: String?): Boolean =
+fun SetDraft.needsReview(alternatives: List<String>, confidence: Float?, selected: String?, index: ExerciseIndex): Boolean =
     (confidence != null && confidence >= 0f && confidence < 0.7f) ||
-        alternatives.any { parseSet(it, selected) != this }
+        alternatives.any { parseSet(it, selected, index) != this }
 
 private val numbers = ("zero one two three four five six seven eight nine ten eleven twelve thirteen " +
     "fourteen fifteen sixteen seventeen eighteen nineteen").split(" ")
@@ -53,14 +53,11 @@ private fun weight(text: String): String? {
     return "$integer.${fraction.joinToString("")}"
 }
 
-private val exerciseNames = catalog.flatMap { exercise -> exercise.keys.map { it to exercise.name } }
-    .sortedByDescending { it.first.length }
-
 private val singleSet = Regex("""(.+?) *(kg|kilos?|kilograms?|lbs?|pounds?)?\s*(?:for|by|times|(?<![a-z])x(?![a-z])|×)\s*(.+?)(?: reps?)?""")
 
 fun spokenCount(words: String) = whole(words)?.takeIf { it > 0 }
 
-fun parseSet(text: String, selected: String?): SetDraft? {
+fun parseSet(text: String, selected: String?, index: ExerciseIndex): SetDraft? {
     val raw = text.lowercase().trim().trimEnd('.', '!', '?')
         .replace(Regex("""(?<=[a-z])-(?=[a-z])"""), " ")
         .replace(Regex(""",(?=\s|$)"""), " ")
@@ -72,7 +69,7 @@ fun parseSet(text: String, selected: String?): SetDraft? {
         else -> "Working"
     }
     val input = raw.removePrefix("warm up ").removePrefix("drop set ").removePrefix("working set ")
-    val named = exerciseNames.firstOrNull { input.startsWith("${it.first} ") }
+    val named = index.spoken.firstOrNull { input.startsWith("${it.first} ") }
     val exercise = named?.second ?: selected ?: return null
     val numbers = named?.let { input.drop(it.first.length + 1) } ?: input
     val match = singleSet.matchEntire(numbers) ?: return null

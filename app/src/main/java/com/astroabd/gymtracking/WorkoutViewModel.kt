@@ -4,6 +4,10 @@ import android.database.sqlite.SQLiteException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
+import androidx.room.withTransaction
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -41,7 +45,6 @@ data class Session(
 }
 
 class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
-    val loads = LoadPreferences(app)
     private val database = Room.databaseBuilder(app, WorkoutDatabase::class.java, "training.db").build()
     private val log = database.log()
     private val current = MutableStateFlow<Session?>(null)
@@ -49,6 +52,72 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
 
     val workouts = log.history()
     val previous = log.previous()
+
+    var library by mutableStateOf(ExerciseIndex(emptyList()))
+        private set
+    var libraryReady by mutableStateOf(false)
+        private set
+    var libraryError by mutableStateOf(false)
+        private set
+    val loads = LoadPreferences(app) { library.named(it) }
+
+    init { loadLibrary() }
+
+    fun loadLibrary() {
+        libraryError = false
+        viewModelScope.launch {
+            try {
+                library = ExerciseIndex(log.customExercises())
+                libraryReady = true
+            } catch (_: SQLiteException) {
+                libraryError = true
+            }
+        }
+    }
+
+    fun saveExercise(draft: CustomExercise, creating: Boolean, done: () -> Unit) {
+        val active = current.value ?: return
+        if (active.saving || active.needsLoad || active.workout.finishedAt != null) return
+        if (library.conflict(draft, creating) != null || draft.equipment.isEmpty()) return
+        val updated = if (creating) active.copy(
+            exercises = active.exercises + draft.name, selection = null, error = null,
+        ).changedFrom(active) else active.copy(error = null)
+        withStorage(active, "Exercise not saved. Try again.") {
+            val continuing = creating && active.sets.isNotEmpty()
+            val next = if (continuing) updated.copy(workout = active.markTrainingAction(), continuedAt = null) else updated
+            val rows = database.withTransaction {
+                if (creating) log.createExercise(draft) else log.updateExercise(draft)
+                if (continuing) log.saveWorkout(next.workout, next.occurrences)
+                log.customExercises()
+            }
+            library = ExerciseIndex(rows)
+            done()
+            next
+        }
+    }
+
+    fun mergeExercise(source: CustomExercise, target: Exercise, done: () -> Unit) {
+        val active = current.value ?: return
+        if (active.saving || active.needsLoad || active.workout.finishedAt != null) return
+        if (source !in library.custom || target !in library.items || source.name == target.name) return
+        withStorage(active, "Merge failed. Your exercises are still separate.") {
+            val rows = database.withTransaction {
+                log.updateExercise(source.copy(mergedInto = target.name))
+                log.redirectAliases(source.name, target.name)
+                log.moveOccurrences(source.name, target.name)
+                log.customExercises()
+            }
+            val index = ExerciseIndex(rows)
+            library = index
+            done()
+            // Undoing a set must never bring back an obsolete exercise name.
+            active.copy(
+                exercises = active.exercises.map(index::canonical),
+                undo = active.undo.map { it.copy(exercises = it.exercises.map(index::canonical)) },
+                redo = emptyList(), error = null,
+            )
+        }
+    }
 
     private val reminderError = MutableStateFlow<String?>(null)
     val homeError = reminderError.asStateFlow()

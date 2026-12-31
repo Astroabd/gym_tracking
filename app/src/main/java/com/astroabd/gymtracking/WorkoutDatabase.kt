@@ -62,6 +62,21 @@ data class PriorSet(val name: String, val startedAt: Long, @Embedded val result:
 
 @Dao
 abstract class WorkoutLog {
+    @Query("SELECT * FROM CustomExercise ORDER BY name")
+    abstract suspend fun customExercises(): List<CustomExercise>
+
+    @Insert
+    abstract suspend fun createExercise(row: CustomExercise)
+
+    @Update
+    abstract suspend fun updateExercise(row: CustomExercise)
+
+    @Query("UPDATE ExerciseOccurrence SET name = :target WHERE name = :source")
+    abstract suspend fun moveOccurrences(source: String, target: String)
+
+    @Query("UPDATE CustomExercise SET mergedInto = :target WHERE mergedInto = :source")
+    abstract suspend fun redirectAliases(source: String, target: String)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun start(workout: Workout)
 
@@ -165,8 +180,8 @@ abstract class WorkoutLog {
     }
 }
 
-@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class], version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class, CustomExercise::class], version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class WorkoutDatabase : RoomDatabase() {
     abstract fun log(): WorkoutLog
