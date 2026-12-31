@@ -1,0 +1,85 @@
+package com.astroabd.gymtracking
+
+val exerciseChoices = listOf("Bench press", "Squat", "Deadlift")
+
+data class SetDraft(val exercise: String, val weight: String, val reps: String)
+
+data class SetValues(val kg: String, val reps: Int)
+
+fun validatedSet(weight: String, reps: String): SetValues? {
+    val kg = weight.trim().replace(',', '.')
+    if (!kg.matches(Regex("""[0-9]+(\.[0-9]+)?"""))) return null
+    val count = reps.toIntOrNull()?.takeIf { it > 0 } ?: return null
+    return SetValues(kg, count)
+}
+
+fun SetDraft.needsReview(alternatives: List<String>, confidence: Float?): Boolean =
+    (confidence != null && confidence >= 0f && confidence < 0.7f) ||
+        alternatives.any { parseSet(it) != this }
+
+private val numbers = ("zero one two three four five six seven eight nine ten eleven twelve thirteen " +
+    "fourteen fifteen sixteen seventeen eighteen nineteen").split(" ")
+private val tens = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ")
+
+private fun underHundred(words: String): Int? {
+    val small = numbers.indexOf(words)
+    if (small >= 0) return small
+    val parts = words.split(" ")
+    val digit = tens.indexOf(parts.first())
+    if (digit < 0 || parts.size > 2) return null
+    val units = if (parts.size == 1) 0 else numbers.indexOf(parts.last()).takeIf { it in 1..9 } ?: return null
+    return (digit + 2) * 10 + units
+}
+
+private fun whole(words: String): Int? {
+    if (words.matches(Regex("[0-9]+"))) return words.toIntOrNull()
+    val hundreds = words.split(" hundred")
+    if (hundreds.size == 1) return underHundred(words)
+    if (hundreds.size != 2) return null
+    val count = numbers.indexOf(hundreds.first()).takeIf { it in 1..9 } ?: return null
+    val tail = hundreds.last().trim().removePrefix("and ")
+    val rest = if (tail.isEmpty()) 0 else underHundred(tail) ?: return null
+    return count * 100 + rest
+}
+
+private fun weight(text: String): String? {
+    if (text.matches(Regex("""[0-9]+(\.[0-9]+)?"""))) return text
+    val parts = text.split(" point ")
+    val integer = whole(parts.first()) ?: return null
+    if (parts.size == 1) return integer.toString()
+    if (parts.size != 2) return null
+    val fraction = parts[1].split(" ").map { part ->
+        if (part.matches(Regex("[0-9]+"))) part
+        else numbers.indexOf(part).takeIf { it in 0..9 }?.toString() ?: return null
+    }
+    return "$integer.${fraction.joinToString("")}"
+}
+
+private val exerciseNames = exerciseChoices.associateBy { it.lowercase() } + mapOf(
+    "bench" to "Bench press",
+    "squats" to "Squat",
+    "dead lift" to "Deadlift",
+)
+
+private val singleSet = Regex("""(.+?) *(?:kg|kilos?|kilograms?)\s*(?:for|x|×)\s*(.+?)(?: reps?)?""")
+
+fun parseSet(text: String): SetDraft? {
+    val input = text.lowercase().trim().trimEnd('.', '!', '?')
+        .replace(Regex("""(?<=[a-z])-(?=[a-z])"""), " ")
+        .replace(Regex(""",(?=\s|$)"""), " ")
+        .replace(Regex("""\s+"""), " ")
+    val name = exerciseNames.keys.firstOrNull { input.startsWith("$it ") } ?: return null
+    val exercise = exerciseNames.getValue(name)
+    val match = singleSet.matchEntire(input.drop(name.length + 1)) ?: return null
+    val kg = weight(match.groupValues[1]) ?: return null
+    val reps = whole(match.groupValues[2])?.takeIf { it > 0 } ?: return null
+    return SetDraft(exercise, kg.toBigDecimal().stripTrailingZeros().toPlainString(), reps.toString())
+}
+
+// Provisional review thresholds. A confirmed set is still allowed.
+fun SetDraft.unusual(previousKg: String?): Boolean {
+    val kg = weight.toDouble()
+    if (kg < 1 || kg > 250 || reps.toInt() > 30) return true
+    val previous = previousKg?.toDoubleOrNull() ?: return false
+    return kg > previous * 1.5 || kg < previous * 0.5
+}

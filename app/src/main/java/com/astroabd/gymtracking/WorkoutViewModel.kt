@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 
 data class Session(
     val workout: Workout,
+    val voiceDraft: SetDraft? = null,
     val needsLoad: Boolean = false,
     val reviewing: Boolean = false,
     val continuedAt: Long? = null,
@@ -167,29 +168,71 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
 
     fun record(weight: String, reps: String) {
         val active = current.value ?: return
-        if (active.saving || active.exercises.isEmpty() || active.workout.finishedAt != null) return
-        val kg = weight.trim().replace(',', '.')
-        val count = reps.toIntOrNull()
-        if (!kg.matches(Regex("""[0-9]+(\.[0-9]+)?""")) || count == null || count <= 0) {
-            current.value = active.copy(error = "Enter a non-negative weight and a positive rep count.")
-            return
-        }
-        val set = CompletedSet(active.workout.id, active.exercises.lastIndex, kg, count)
-        withStorage(active, "Set not saved. Try again.") {
-            val workout = active.markTrainingAction()
-            val results = log.record(workout, active.occurrences, set)
-            active.copy(workout = workout, continuedAt = null, sets = results, error = null)
+        val exercise = active.exercises.lastOrNull() ?: return
+        saveSet(active, SetDraft(exercise, weight, reps), fromVoice = false)
+    }
+
+    fun receiveSpeech(before: Session, set: SetDraft, review: Boolean) {
+        if (current.value !== before || before.saving) return
+        if (review) {
+            current.value = before.copy(voiceDraft = set, error = null)
+        } else {
+            saveSet(before, set, fromVoice = true, checkHistory = true)
         }
     }
 
-    private fun withStorage(before: Session, failure: String, operation: suspend () -> Session?) {
+    fun confirmVoice(set: SetDraft) {
+        val active = current.value ?: return
+        if (active.voiceDraft?.exercise == set.exercise) {
+            saveSet(active, set, fromVoice = true)
+        }
+    }
+
+    fun discardVoice() {
+        val active = current.value ?: return
+        if (!active.saving) current.value = active.copy(voiceDraft = null, error = null)
+    }
+
+    private fun saveSet(
+        before: Session, draft: SetDraft, fromVoice: Boolean, checkHistory: Boolean = false,
+    ) {
+        if (before.saving || before.needsLoad || before.workout.finishedAt != null) return
+        val exercise = draft.exercise
+        val values = validatedSet(draft.weight, draft.reps)
+        if (values == null) {
+            current.value = before.copy(error = "Enter a non-negative weight and a positive rep count.")
+            return
+        }
+        // Keep the original exercise list until the exercise and its first set commit together.
+        val retry = if (fromVoice) before.copy(voiceDraft = draft) else before
+        withStorage(before, "Set not saved. Try again.", retry) {
+            if (checkHistory) {
+                val unusual = try {
+                    draft.unusual(log.recentWeight(exercise))
+                } catch (_: SQLiteException) {
+                    true
+                }
+                if (unusual) return@withStorage retry.copy(error = null)
+            }
+            val active = if (before.exercises.lastOrNull() == exercise) before
+                else before.copy(exercises = before.exercises + exercise)
+            val workout = active.markTrainingAction()
+            val set = CompletedSet(workout.id, active.exercises.lastIndex, values.kg, values.reps)
+            val results = log.record(workout, active.occurrences, set)
+            active.copy(workout = workout, continuedAt = null, sets = results, voiceDraft = null, error = null)
+        }
+    }
+
+    private fun withStorage(
+        before: Session, failure: String, retry: Session = before, operation: suspend () -> Session?,
+    ) {
         if (before.saving) return
         current.value = before.copy(saving = true, error = null)
         viewModelScope.launch {
             try {
                 current.value = operation()
             } catch (_: SQLiteException) {
-                current.value = before.copy(error = failure)
+                current.value = retry.copy(error = failure)
             }
         }
     }

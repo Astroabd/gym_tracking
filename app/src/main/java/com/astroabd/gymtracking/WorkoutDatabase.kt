@@ -71,6 +71,14 @@ abstract class WorkoutLog {
     @Insert
     protected abstract suspend fun insert(set: CompletedSet)
 
+    @Query("""
+        SELECT s.weight FROM CompletedSet s JOIN ExerciseOccurrence e
+        ON e.workoutId = s.workoutId AND e.position = s.exercisePosition
+        WHERE e.name = :exercise AND s.type = 'Working' AND s.unit = 'kg'
+        ORDER BY s.id DESC LIMIT 1
+    """)
+    abstract suspend fun recentWeight(exercise: String): String?
+
     @Query("SELECT * FROM CompletedSet WHERE workoutId = :id ORDER BY exercisePosition, id")
     abstract suspend fun sets(id: String): List<CompletedSet>
 
