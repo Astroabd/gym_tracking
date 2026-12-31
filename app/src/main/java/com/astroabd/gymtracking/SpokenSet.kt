@@ -56,15 +56,14 @@ private fun weight(text: String): String? {
 private val exerciseNames = catalog.flatMap { exercise -> exercise.keys.map { it to exercise.name } }
     .sortedByDescending { it.first.length }
 
-private val singleSet = Regex("""(.+?) *(?:kg|kilos?|kilograms?)?\s*(?:for|by|times|x|×)\s*(.+?)(?: reps?)?""")
+private val singleSet = Regex("""(.+?) *(?:kg|kilos?|kilograms?)?\s*(?:for|by|times|(?<![a-z])x(?![a-z])|×)\s*(.+?)(?: reps?)?""")
 
 fun parseSet(text: String, selected: String?): SetDraft? {
     val input = text.lowercase().trim().trimEnd('.', '!', '?')
         .replace(Regex("""(?<=[a-z])-(?=[a-z])"""), " ")
         .replace(Regex(""",(?=\s|$)"""), " ")
         .replace(Regex("""\s+"""), " ")
-        .replace("dumbbell", "db").replace("flye", "fly")
-        .replace(Regex("""\b(1|one) arm\b"""), "single arm")
+        .normalizeAliases()
     val named = exerciseNames.firstOrNull { input.startsWith("${it.first} ") }
     val exercise = named?.second ?: selected ?: return null
     val numbers = named?.let { input.drop(it.first.length + 1) } ?: input

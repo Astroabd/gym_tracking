@@ -3,8 +3,9 @@ package com.astroabd.gymtracking
 private val punctuation = Regex("[^a-z0-9]+")
 private val oneArm = Regex("""\b(1|one) arm\b""")
 
-fun searchKey(text: String) = text.lowercase().replace(punctuation, " ").trim()
-    .replace(oneArm, "single arm").replace("dumbbell", "db").replace("flye", "fly")
+fun searchKey(text: String) = text.lowercase().replace(punctuation, " ").trim().normalizeAliases()
+
+fun String.normalizeAliases() = replace(oneArm, "single arm").replace("dumbbell", "db").replace("flye", "fly")
 
 // Canonical names double as persisted identities. Add aliases instead of renaming them.
 data class Exercise(val name: String, val muscle: String, val equipment: String, val aliases: List<String> = emptyList()) {

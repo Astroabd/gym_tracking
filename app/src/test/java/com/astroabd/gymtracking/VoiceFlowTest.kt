@@ -342,6 +342,10 @@ class VoiceFlowTest {
         }
         say("bench 80 for 10")
         visible("Working · 80 kg × 10")
+        say("bench sixty kilos for ten")
+        visible("Working · 60 kg × 10")
+        say("65x7")
+        visible("Working · 65 kg × 7")
         say("eighty by eight")
         visible("Working · 80 kg × 8")
         say("hammer curl 15 times 9")
