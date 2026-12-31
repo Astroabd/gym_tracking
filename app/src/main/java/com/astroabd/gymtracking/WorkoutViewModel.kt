@@ -191,10 +191,11 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         )
     }
 
-    fun record(weight: String, reps: String) {
+    fun record(weight: String, reps: String, planned: CompletedSet?) {
         val active = current.value ?: return
         val exercise = active.selected ?: return
-        saveSet(active, SetDraft(exercise, weight, reps), fromVoice = false)
+        val draft = SetDraft(exercise, weight, reps, planned?.type ?: "Working", planned?.unit)
+        saveSet(active, draft, fromVoice = false, planned = planned)
     }
 
     fun receiveSpeech(before: Session, set: SetDraft, review: Boolean) {
@@ -220,6 +221,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
 
     private fun saveSet(
         before: Session, draft: SetDraft, fromVoice: Boolean, checkHistory: Boolean = false,
+        planned: CompletedSet? = null,
     ) {
         if (before.saving || before.needsLoad || before.workout.finishedAt != null) return
         val exercise = draft.exercise
@@ -246,7 +248,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
             val workout = active.markTrainingAction()
             val set = CompletedSet(
                 workout.id, active.position, values.weight, values.reps,
-                unit = unit, type = draft.type, convention = load.convention,
+                unit = unit, type = draft.type, convention = planned?.convention ?: load.convention,
             )
             val results = log.record(workout, active.occurrences, set)
             active.copy(workout = workout, continuedAt = null, sets = results, voiceDraft = null, error = null)
@@ -257,7 +259,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
     fun voiceEdit(before: Session, words: String, review: Boolean): Boolean {
         if (current.value !== before || before.saving) return false
         val latest = before.sets.maxByOrNull { it.id }
-        val row = before.sets.lastOrNull { it.exercisePosition == before.exercises.lastIndex }
+        val row = before.sets.lastOrNull { it.exercisePosition == before.position }
         val action = when {
             words == "undo that" && before.undo.isNotEmpty() -> VoiceChange("Undo the last action?")
             words == "redo" && before.redo.isNotEmpty() -> VoiceChange("Redo the last action?", redo = true)

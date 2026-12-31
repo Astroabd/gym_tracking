@@ -224,7 +224,10 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
         return
     }
     val scroll = rememberScrollState()
-    LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    LaunchedEffect(active.exercises.size, active.sets.size, active.voiceDraft) {
+        // Changing a card's expansion only changes layout. Keep its current viewport.
+        scroll.scrollTo(scroll.maxValue)
+    }
     Column(
         Modifier.verticalScroll(scroll).padding(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),

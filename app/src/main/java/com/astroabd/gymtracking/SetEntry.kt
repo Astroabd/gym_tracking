@@ -33,20 +33,46 @@ private fun String.adjust(step: String, direction: Int): String {
 @Composable
 fun SetEntry(active: Session, load: Load, model: WorkoutViewModel) {
     val history by model.previous.collectAsStateWithLifecycle(initialValue = emptyList())
-    val last = history.firstOrNull {
-        it.name == active.selected && it.result.type == "Working" &&
-            it.result.convention == load.convention && it.result.unit == load.unit
+    val rows = remember(history, active.selected) { history.filter { it.name == active.selected } }
+    val last = rows.firstOrNull {
+        it.result.type == "Working" && it.result.convention == load.convention && it.result.unit == load.unit
     }
-    var typedWeight by rememberSaveable { mutableStateOf<String?>(null) }
-    var typedReps by rememberSaveable { mutableStateOf<String?>(null) }
-    val weight = typedWeight ?: last?.result?.weight.orEmpty()
-    val reps = typedReps ?: last?.result?.reps?.toString().orEmpty()
-    var adjustingReps by rememberSaveable { mutableStateOf(false) }
-    val focus = LocalFocusManager.current
-    if (last != null) {
+    val latest = rows.firstOrNull()?.result?.workoutId
+    val sequence = remember(rows) { rows.filter { it.result.workoutId == latest }.map { it.result }.asReversed() }
+    val completed = active.sets.count { it.exercisePosition == active.position }
+    var start by rememberSaveable { mutableStateOf<Int?>(null) }
+    val index = start?.let { completed - it }
+    val planned = index?.let { sequence.getOrNull(it) }
+    if (last != null && planned == null) {
+        if (latest != last.result.workoutId) Text("Latest workout had no compatible working set")
         val date = Instant.ofEpochMilli(last.startedAt).atZone(model.zone).toLocalDate()
         Text("Last working · $date · ${last.result.measurement()}", color = MaterialTheme.colorScheme.primary)
     }
+    if (sequence.isNotEmpty()) {
+        if (planned == null) {
+            TextButton({ start = completed }) { Text("Plan previous sequence") }
+        } else {
+            Text("Planned ${requireNotNull(index) + 1} of ${sequence.size} · ${planned.type} · ${planned.measurement()}")
+            TextButton({ start = null }) { Text("Stop replay") }
+        }
+    }
+    key(planned?.id) {
+        val effective = if (planned == null) load else load.copy(unit = planned.unit, convention = planned.convention)
+        TargetFields(active, effective, model, planned ?: last?.result, planned)
+    }
+}
+
+@Composable
+private fun TargetFields(
+    active: Session, load: Load, model: WorkoutViewModel, suggestion: CompletedSet?, planned: CompletedSet?,
+) {
+    var typedWeight by rememberSaveable { mutableStateOf<String?>(null) }
+    var typedReps by rememberSaveable { mutableStateOf<String?>(null) }
+    val weight = typedWeight ?: suggestion?.weight.orEmpty()
+    val reps = typedReps ?: suggestion?.reps?.toString().orEmpty()
+    var adjustingReps by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             weight, { typedWeight = it }, Modifier.weight(1f).onFocusChanged { if (it.isFocused) adjustingReps = false },
@@ -85,11 +111,11 @@ fun SetEntry(active: Session, load: Load, model: WorkoutViewModel) {
         }
         FilledTonalIconButton({ step(1) }) { Text("+", style = MaterialTheme.typography.titleLarge) }
     }
-    active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    if (active.change == null) active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     Button(
         onClick = {
             focus.clearFocus()
-            model.record(weight, reps)
+            model.record(weight, reps, planned)
         },
         enabled = !active.saving,
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),

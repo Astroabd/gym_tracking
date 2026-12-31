@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
@@ -554,6 +555,50 @@ class WorkoutFlowTest {
             waitFor("Working · 25 kg × 7 · per side · 50 kg combined")
             waitFor("Working · 50 kg × 5 · total")
         }
+    }
+
+    @Test
+    fun expandingAnEarlierCardKeepsItInView() {
+        startBench()
+        log("80", "10")
+        result("80 kg × 10")
+        addExercise("Squat")
+        for (reps in 1..16) {
+            log("90", reps.toString())
+            waitFor("Working · 90 kg × $reps")
+        }
+        ui.onNodeWithText("Bench press").performScrollTo().performClick()
+        waitFor("Target · Bench press")
+        ui.onNodeWithText("Bench press").assertIsDisplayed()
+    }
+
+    @Test
+    fun replayStagesTheLastSequenceBeforeSavingEachType() {
+        startBench()
+        log("80", "10")
+        result("80 kg × 10")
+        tap("Finish workout")
+        tap("Home")
+        startBench()
+        log("40", "5")
+        result("40 kg × 5")
+        tap("Working · 40 kg × 5")
+        tap("Warm-up")
+        tap("Save changes")
+        waitFor("Warm-up · 40 kg × 5")
+        tap("Finish workout")
+        tap("Home")
+        startBench()
+        waitFor("Latest workout had no compatible working set")
+        waitFor("Last working · 2026-03-05 · 80 kg × 10")
+        tap("Plan previous sequence")
+        waitFor("Planned 1 of 1 · Warm-up · 40 kg × 5")
+        ui.onNodeWithText("Finish workout").assertDoesNotExist()
+        tap("Log set")
+        waitFor("Warm-up · 40 kg × 5")
+        tap("Finish workout")
+        tap("Home")
+        waitFor("Start workout")
     }
 
     @Test
