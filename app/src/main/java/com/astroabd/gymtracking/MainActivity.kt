@@ -66,8 +66,15 @@ private fun WorkoutScreen(model: WorkoutViewModel) {
         )
         when {
             active == null -> Home(model)
-            active.workout.finishedAt == null && active.exercises.isEmpty() && active.saving ->
-                CircularProgressIndicator()
+            active.needsLoad -> {
+                BackHandler { model.home() }
+                if (active.saving) CircularProgressIndicator()
+                active.error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                    Button(onClick = model::retryLoad) { Text("Retry") }
+                    TextButton(onClick = model::home) { Text("Home") }
+                }
+            }
             active.reviewing -> EndReview(active, model)
             active.workout.finishedAt == null -> Logging(active, model)
             else -> Summary(active, model)
@@ -77,7 +84,8 @@ private fun WorkoutScreen(model: WorkoutViewModel) {
 
 @Composable
 private fun Home(model: WorkoutViewModel) {
-    val workouts by model.history.collectAsStateWithLifecycle(initialValue = null)
+    val error by model.homeError.collectAsStateWithLifecycle()
+    val workouts by model.workouts.collectAsStateWithLifecycle(initialValue = null)
     val entries = workouts
     if (entries == null) {
         CircularProgressIndicator()
@@ -102,11 +110,11 @@ private fun Home(model: WorkoutViewModel) {
             }
         }
         if (unfinished != null && needsReview) item {
-            Text("Still training?", style = MaterialTheme.typography.titleLarge)
+            InactivityPrompt(onSnooze = { model.snooze(unfinished.workout) })
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             OutlinedButton(onClick = { model.open(unfinished.workout, reviewing = true) }) {
                 Text("Review end time")
             }
-            TextButton(onClick = { model.snooze(unfinished.workout) }) { Text("Remind in 15 min") }
         }
         if (history.isNotEmpty()) item {
             Text("Saved workouts", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
@@ -156,12 +164,6 @@ private fun Summary(session: Session, model: WorkoutViewModel) {
         Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (session.exercises.isEmpty()) {
-            if (session.saving) CircularProgressIndicator()
-            session.error?.let { Text(it) }
-            Button(onClick = model::home, enabled = !session.saving) { Text("Home") }
-            return@Column
-        }
         Text("Workout complete", style = MaterialTheme.typography.headlineMedium)
         Text(workout.dateLabel(), color = Ice)
         DurationLabel(workout, requireNotNull(workout.finishedAt))
@@ -210,8 +212,7 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
         ) { Text("Add exercise") }
         if (needsReview) {
             if (isDue(active.workout.remindAt, model)) {
-                Text("Still training?", style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = { model.snooze(active.workout) }) { Text("Remind in 15 min") }
+                InactivityPrompt(onSnooze = { model.snooze(active.workout) })
             }
             OutlinedButton(onClick = { model.reviewEnd(true) }, enabled = !active.saving) {
                 Text("Review end time")

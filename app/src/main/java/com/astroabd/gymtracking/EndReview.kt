@@ -2,24 +2,32 @@ package com.astroabd.gymtracking
 
 import android.os.Handler
 import android.os.Looper
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
+const val SNOOZE_MINUTES = 15
+
+@Composable
+fun InactivityPrompt(onSnooze: () -> Unit) {
+    Text("Still training?", style = MaterialTheme.typography.titleLarge)
+    TextButton(onClick = onSnooze) { Text("Remind in $SNOOZE_MINUTES min") }
+}
+
 @Composable
 fun DurationLabel(workout: Workout, end: Long) {
-    Text("Duration · ${(end - workout.startedAt) / 60_000} min")
+    Text("Duration · ${workout.durationMinutes(end)} min")
 }
 
 @Composable
@@ -27,14 +35,14 @@ fun EndReview(session: Session, model: WorkoutViewModel) {
     BackHandler { model.home() }
     val workout = session.workout
     val last = workout.lastActionAt
-    val originalMinutes = last?.let { (it - workout.startedAt) / 60_000 }
+    val originalMinutes = last?.let { workout.durationMinutes(it) }
     var input by rememberSaveable(workout.id) { mutableStateOf(originalMinutes?.toString().orEmpty()) }
     val minutes = input.toIntOrNull()?.takeIf { it >= 0 }
     val end = when {
         minutes == null -> null
         minutes.toLong() == originalMinutes -> last
-        else -> workout.startedAt + minutes * 60_000L
-    }?.takeIf { it in (last ?: workout.startedAt)..model.now() }
+        else -> workout.startedAt + workout.inactiveMillis + minutes * 60_000L
+    }?.takeIf { workout.validEnd(it, model.now()) }
     val format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(model.zone)
     Column(Modifier.verticalScroll(rememberScrollState()).imePadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Review end time", style = MaterialTheme.typography.headlineMedium)
@@ -62,6 +70,7 @@ fun EndReview(session: Session, model: WorkoutViewModel) {
         Button(onClick = { end?.let { model.finish(it) } }, enabled = end != null && !session.saving && session.sets.isNotEmpty()) {
             Text("Confirm finish")
         }
+        if (last != null) Text("Continue training to exclude the break when you log your next action.")
         TextButton(onClick = { model.reviewEnd(false) }, enabled = !session.saving) {
             Text("Continue training")
         }

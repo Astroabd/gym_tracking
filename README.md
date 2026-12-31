@@ -32,5 +32,6 @@ Home offers **Resume workout** once the first working set has been saved. A remi
 2. Log a squat set, select a 15-minute reminder and lock the phone. Return after the interval. Check that the reminder offers review and the workout remains active. Snooze, reopen and check again 15 minutes later.
 3. Leave an unfinished workout overnight. Compare the suggested end with the last set or exercise selection. Check the duration preview. Adjust it, back out without confirming and check that Resume workout is still available.
 4. Confirm the end time, reopen the summary and compare duration and results. Home should offer Start workout again if there are no other unfinished sessions.
+5. On another overdue workout, choose Continue training, log another set and finish. Check that the summary excludes the inactive gap. For example, 25 minutes before the break and 10 minutes after resuming should give 35 minutes. The next recorded training action saves the change.
 
 The reminder is in-app. It does not send a lock-screen notification. Before the first set, an empty draft exists only in memory. An older installation may have several unfinished sessions. The newest appears first. Older sessions have no saved last-action time, so review asks for a duration instead of guessing.

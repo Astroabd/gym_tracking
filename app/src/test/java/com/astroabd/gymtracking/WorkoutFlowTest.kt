@@ -1,19 +1,19 @@
 package com.astroabd.gymtracking
 
 import android.provider.Settings
-import java.time.Clock
-import java.time.Instant
-import java.time.ZoneOffset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
-import androidx.test.core.app.ActivityScenario
-import org.junit.Assert.assertTrue
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,9 +45,7 @@ class WorkoutFlowTest {
         startBench()
         log("80", "10")
         result("80 kg × 10")
-        tap("Add exercise")
-        tap("Squat")
-        waitFor("Squat")
+        addExercise("Squat")
         ui.onNodeWithText("Squat").assertIsDisplayed()
         result("80 kg × 10")
     }
@@ -59,8 +57,13 @@ class WorkoutFlowTest {
 
     private fun startBench() {
         tap("Start workout")
+        addExercise("Bench press")
+    }
+
+    private fun addExercise(name: String) {
         tap("Add exercise")
-        tap("Bench press")
+        tap(name)
+        waitFor(name)
     }
 
     private fun log(weight: String, reps: String) {
@@ -79,9 +82,7 @@ class WorkoutFlowTest {
         startBench()
         log("80", "10")
         result("80 kg × 10")
-        tap("Add exercise")
-        tap("Squat")
-        waitFor("Squat")
+        addExercise("Squat")
         log("62.5", "8")
         result("62.5 kg × 8")
         tap("Finish workout")
@@ -118,9 +119,7 @@ class WorkoutFlowTest {
         waitFor("Workout complete")
         tap("Home")
         tap("Start workout")
-        tap("Add exercise")
-        tap("Squat")
-        waitFor("Squat")
+        addExercise("Squat")
         log("60", "8")
         result("60 kg × 8")
         tap("Finish workout")
@@ -166,9 +165,7 @@ class WorkoutFlowTest {
         log("82,50", "0")
         ui.onNodeWithText(message).assertIsDisplayed()
         ui.onNodeWithText("Finish workout").assertDoesNotExist()
-        tap("Add exercise")
-        tap("Squat")
-        waitFor("Squat")
+        addExercise("Squat")
         ui.onNodeWithText(message).assertDoesNotExist()
         log("82,50", "8")
         result("82.50 kg × 8")
@@ -183,9 +180,7 @@ class WorkoutFlowTest {
         startBench()
         log("80", "10")
         result("80 kg × 10")
-        tap("Add exercise")
-        tap("Squat")
-        waitFor("Squat")
+        addExercise("Squat")
         tap("Finish workout")
         waitFor("Workout complete")
         ui.onNodeWithText("Squat").assertIsDisplayed()
@@ -203,9 +198,7 @@ class WorkoutFlowTest {
         startBench()
         log("80", "10")
         result("80 kg × 10")
-        tap("Add exercise")
-        tap("Squat")
-        waitFor("Squat")
+        addExercise("Squat")
         log("60", "8")
         result("60 kg × 8")
         ui.activityRule.scenario.close()
@@ -312,6 +305,7 @@ class WorkoutFlowTest {
         waitFor("Duration · 25 min")
         tap("Continue training")
         result("80 kg × 10")
+        day.now = Instant.parse("2026-03-06T08:10:00Z")
         log("85", "5")
         result("85 kg × 5")
         ui.onNodeWithText("Still training?").assertDoesNotExist()
@@ -319,6 +313,11 @@ class WorkoutFlowTest {
         waitFor("Workout complete")
         result("80 kg × 10")
         result("85 kg × 5")
+        ui.onNodeWithText("Duration · 35 min").assertIsDisplayed()
+        tap("Home")
+        tap("Bench press · 2 sets")
+        waitFor("Workout complete")
+        ui.onNodeWithText("Duration · 35 min").assertIsDisplayed()
     }
 
     @Test
@@ -362,9 +361,7 @@ class WorkoutFlowTest {
         log("80", "10")
         result("80 kg × 10")
         day.now = Instant.parse("2026-03-05T19:14:00Z")
-        tap("Add exercise")
-        tap("Squat")
-        waitFor("Squat")
+        addExercise("Squat")
         ui.activityRule.scenario.close()
         day.now = Instant.parse("2026-03-06T08:00:00Z")
         ActivityScenario.launch(MainActivity::class.java).use {

@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "351e235ada397a91e93f26dbd48d5500",
+    "identityHash": "6290f412aef16f084c67551839f02507",
     "entities": [
       {
         "tableName": "Workout",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `startedAt` INTEGER NOT NULL, `lastActionAt` INTEGER, `finishedAt` INTEGER, `reminderMinutes` INTEGER NOT NULL DEFAULT 60, `snoozedUntil` INTEGER, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `startedAt` INTEGER NOT NULL, `lastActionAt` INTEGER, `finishedAt` INTEGER, `reminderMinutes` INTEGER NOT NULL DEFAULT 60, `snoozedUntil` INTEGER, `inactiveMillis` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -41,6 +41,13 @@
             "fieldPath": "snoozedUntil",
             "columnName": "snoozedUntil",
             "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "inactiveMillis",
+            "columnName": "inactiveMillis",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -178,7 +185,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '351e235ada397a91e93f26dbd48d5500')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6290f412aef16f084c67551839f02507')"
     ]
   }
 }

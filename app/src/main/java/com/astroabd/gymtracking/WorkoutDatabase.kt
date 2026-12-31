@@ -12,7 +12,11 @@ data class Workout(
     val finishedAt: Long? = null,
     @ColumnInfo(defaultValue = "60") val reminderMinutes: Int = 60,
     val snoozedUntil: Long? = null,
+    @ColumnInfo(defaultValue = "0") val inactiveMillis: Long = 0,
 )
+
+fun Workout.durationMinutes(end: Long) = (end - startedAt - inactiveMillis) / 60_000
+fun Workout.validEnd(end: Long, now: Long) = end in (lastActionAt ?: startedAt)..now
 
 val Workout.reviewAt: Long get() = (lastActionAt ?: startedAt) + reminderMinutes * 60_000L
 val Workout.remindAt: Long get() = maxOf(reviewAt, snoozedUntil ?: 0L)
