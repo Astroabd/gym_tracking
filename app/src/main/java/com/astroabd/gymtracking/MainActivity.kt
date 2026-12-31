@@ -1,0 +1,237 @@
+package com.astroabd.gymtracking
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import java.text.DateFormat
+import java.util.Date
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val model by viewModels<WorkoutViewModel> {
+            viewModelFactory { initializer { WorkoutViewModel(application) } }
+        }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Ice)) {
+                Surface(Modifier.fillMaxSize(), color = Color(0xFF04070E)) {
+                    WorkoutScreen(model)
+                }
+            }
+        }
+    }
+}
+
+private val Ice = Color(0xFF81E3FF)
+private val Success = Color(0xFF76E8BE)
+private val Panel = Color(0xAD142236)
+
+@Composable
+private fun WorkoutScreen(model: WorkoutViewModel) {
+    val session by model.session.collectAsStateWithLifecycle()
+    val active = session
+    val backdrop = Brush.verticalGradient(listOf(Color(0xFF132D49), Color(0xFF090D19), Color.Black))
+    Column(
+        Modifier.background(backdrop).safeDrawingPadding().imePadding().padding(horizontal = 20.dp),
+    ) {
+        Text(
+            "GYM TRACKER", color = Ice, letterSpacing = 3.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(vertical = 20.dp), style = MaterialTheme.typography.labelLarge,
+        )
+        when {
+            active == null -> Home(model)
+            active.workout.finishedAt == null -> Logging(active, model)
+            else -> Summary(active, model)
+        }
+    }
+}
+
+@Composable
+private fun Home(model: WorkoutViewModel) {
+    val history by model.history.collectAsStateWithLifecycle(emptyList())
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(bottom = 24.dp),
+    ) {
+        item {
+            Text("Your training", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Button(onClick = model::start, modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)) {
+                Text("Start workout", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        if (history.isNotEmpty()) item {
+            Text("Saved workouts", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
+        }
+        items(history, key = { it.workout.id }) { entry ->
+            val count = if (entry.setCount == 1) "1 set" else "${entry.setCount} sets"
+            Surface(
+                onClick = { model.open(entry.workout) },
+                shape = RoundedCornerShape(20.dp), color = Panel, modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Text("${entry.firstExercise} · $count", style = MaterialTheme.typography.titleLarge)
+                    Text(entry.workout.dateLabel(), color = Ice)
+                }
+            }
+        }
+    }
+}
+
+private fun Workout.dateLabel(): String = DateFormat.getDateTimeInstance().format(Date(startedAt))
+
+@Composable
+private fun ExerciseResults(session: Session) {
+    val byPosition = session.sets.groupBy { it.exercisePosition }
+    session.exercises.forEachIndexed { index, name ->
+        val sets = byPosition[index].orEmpty()
+        Surface(shape = RoundedCornerShape(20.dp), color = Panel, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                if (sets.isEmpty() && session.workout.finishedAt != null) Text("No sets logged")
+                sets.forEach { set ->
+                    Text(
+                        "${set.type} · ${set.weight} ${set.unit} × ${set.reps}",
+                        color = Success, style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Summary(session: Session, model: WorkoutViewModel) {
+    val workout = session.workout
+    BackHandler { model.home() }
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (session.exercises.isEmpty()) {
+            if (session.saving) CircularProgressIndicator()
+            session.error?.let { Text(it) }
+            Button(onClick = model::home, enabled = !session.saving) { Text("Home") }
+            return@Column
+        }
+        Text("Workout complete", style = MaterialTheme.typography.headlineMedium)
+        Text(workout.dateLabel(), color = Ice)
+        ExerciseResults(session)
+        var deleting by remember(workout.id) { mutableStateOf(false) }
+        session.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Button(onClick = model::home, enabled = !session.saving, modifier = Modifier.fillMaxWidth()) {
+            Text("Home")
+        }
+        TextButton(onClick = { deleting = true }, enabled = !session.saving) { Text("Delete workout") }
+        if (deleting) {
+            AlertDialog(
+                onDismissRequest = { deleting = false },
+                title = { Text("Delete ${session.exercises.first()} workout?") },
+                text = { Text("All sets from ${workout.dateLabel()} will be permanently removed.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        deleting = false
+                        model.deleteConfirmed(workout.id)
+                    }) { Text("Delete permanently", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Logging(active: Session, model: WorkoutViewModel) {
+    var picking by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    Column(
+        Modifier.verticalScroll(scroll).padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text("Workout", style = MaterialTheme.typography.headlineLarge)
+        ExerciseResults(active)
+        if (active.exercises.isNotEmpty()) {
+            key(active.exercises.size) { SetEntry(active, model::record) }
+        }
+        OutlinedButton(
+            onClick = { picking = true }, enabled = !active.saving, modifier = Modifier.fillMaxWidth(),
+        ) { Text("Add exercise") }
+        if (active.sets.isNotEmpty()) {
+            TextButton(
+                onClick = model::finish, enabled = !active.saving, modifier = Modifier.fillMaxWidth(),
+            ) { Text("Finish workout") }
+        }
+    }
+    if (picking) {
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            title = { Text("Choose exercise") },
+            text = {
+                Column {
+                    listOf("Bench press", "Squat", "Deadlift").forEach { name ->
+                        TextButton(onClick = { model.addExercise(name); picking = false }) { Text(name) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun SetEntry(active: Session, onLog: (String, String) -> Unit) {
+    var weight by rememberSaveable { mutableStateOf("") }
+    var reps by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            weight, { weight = it }, Modifier.weight(1f),
+            label = { Text("Weight (kg)") }, singleLine = true,
+            textStyle = MaterialTheme.typography.headlineMedium,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        )
+        OutlinedTextField(
+            reps, { reps = it }, Modifier.weight(1f),
+            label = { Text("Reps") }, singleLine = true,
+            textStyle = MaterialTheme.typography.headlineMedium,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
+    }
+    active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    Button(
+        onClick = {
+            focus.clearFocus()
+            onLog(weight, reps)
+        },
+        enabled = !active.saving,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+    ) { Text("Log set", style = MaterialTheme.typography.titleMedium) }
+}
