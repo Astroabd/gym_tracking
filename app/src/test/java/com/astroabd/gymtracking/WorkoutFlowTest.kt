@@ -1,6 +1,7 @@
 package com.astroabd.gymtracking
 
 import android.provider.Settings
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -370,6 +371,54 @@ class WorkoutFlowTest {
             tap("Continue training")
             result("80 kg × 10")
             ui.onNodeWithText("Squat").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun offlineLibraryKeepsFavoritesFiltersAndVariationHistorySeparate() {
+        Settings.Global.putInt(ui.activity.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 1)
+        startBench()
+        log("65", "5")
+        result("65 kg × 5")
+        tap("Add exercise")
+        fun search(value: String) = ui.onNodeWithText("Search exercises").performTextReplacement(value)
+        search("xxxx")
+        waitFor("No matching exercises")
+        tap("Clear filters")
+        tap("Muscle")
+        tap("Chest")
+        tap("Equipment")
+        tap("Machine")
+        search("flat press")
+        waitFor("Flat machine chest press")
+        ui.onNodeWithContentDescription("Favorite Flat machine chest press").performClick()
+        tap("Flat machine chest press")
+        result("65 kg × 5")
+        log("40", "9")
+        result("40 kg × 9")
+        tap("Finish workout")
+        waitFor("Workout complete")
+        ui.activityRule.scenario.close()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tap("Start workout")
+            tap("Add exercise")
+            tap("Favorites")
+            tap("Flat machine chest press")
+            tap("Add exercise")
+            search("incline machine chest")
+            tap("Incline machine chest press")
+            log("35", "8")
+            result("35 kg × 8")
+            tap("Finish workout")
+            tap("Home")
+            tap("Start workout")
+            tap("Add exercise")
+            search("flat press")
+            waitFor("Previous · 40 kg × 9")
+            ui.onNodeWithText("Previous · 35 kg × 8").assertDoesNotExist()
+            search("incline machine chest")
+            waitFor("Previous · 35 kg × 8")
+            ui.onNodeWithText("Previous · 40 kg × 9").assertDoesNotExist()
         }
     }
 }

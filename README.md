@@ -38,7 +38,7 @@ The reminder is in-app. It does not send a lock-screen notification. Before the 
 
 ## Verify issue #4 on the Galaxy S25 Ultra
 
-Tap **Speak a set** during a workout. Allow microphone access when prompted. Wait for **Listening…** before speaking. Name one exercise (Bench press, Squat or Deadlift), a weight in kilograms and a rep count. This build requires Android 13 or later for the installed-language check, an on-device recognition service and an installed English model. Touch logging stays available without them.
+Tap **Speak a set** during a workout. Allow microphone access when prompted. Wait for **Listening…** before speaking. Name one library exercise, a weight and a rep count. This build requires Android 13 or later for the installed-language check, an on-device recognition service and an installed English model. Touch logging stays available without them.
 
 1. With airplane mode on and Wi-Fi off, start an empty workout. Say “Bench press, eighty kilos for ten.” Check for exactly one 80 kg × 10 working set. Finish and reopen it. Repeat in gym noise and compare results.
 2. Start another session. Try “Squat, eighty-two point five kilograms for eight reps.” Speak a much larger weight next. Review, edit, discard or confirm the result. In Voice settings, enable Always review and verify that a clear set also waits for confirmation.
@@ -48,3 +48,10 @@ Tap **Speak a set** during a workout. Allow microphone access when prompted. Wai
 Voice settings persist locally. The default 15-second limit includes the support check. The recognizer can finish earlier. Review is provisional for competing interpretations, confidence below 0.7 when provided, weights outside 1–250 kg, more than 30 reps or a load outside 50–150% of the most recently logged working weight for that exercise. Tune these thresholds after phone trials.
 
 Run `./gradlew testDebugUnitTest --tests "*VoiceFlowTest"` for simulated Android speech callbacks. This exercises the visible workflow, saving and fallback behavior. Actual recognition quality and the system microphone indicator need device testing.
+
+
+## Exercise library (#5)
+
+Choose **Add exercise** and search by movement or alias, combine equipment and muscle filters, or tap a star to add a favorite. Try “flat press” and “incline machine chest press” in separate workouts. Confirm each has its own previous results after reopening offline. Clear an empty search and check the active workout.
+
+Try “bench 80 for 10”, then “80 by eight” for the selected exercise. Keep a separator such as “for”, “by” or “times” between numbers. Check recognition in gym noise on the phone.

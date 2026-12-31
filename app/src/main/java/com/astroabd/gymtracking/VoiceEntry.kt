@@ -61,16 +61,17 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
             message = it
         }) { words, score ->
             cancel()
-            val set = words.firstOrNull()?.let(::parseSet)
+            val selected = active.exercises.lastOrNull()
+            val set = words.firstOrNull()?.let { parseSet(it, selected) }
             when {
                 set == null -> message = if (words.firstOrNull()?.let { text ->
-                    exerciseChoices.any { text.startsWith(it, ignoreCase = true) }
+                    catalog.any { text.startsWith(it.name, ignoreCase = true) }
                 } == true) {
                     "Which weight and rep count? Say one set again or enter it by touch."
                 } else {
                     "Name one exercise, weight in kilos and reps. Try “Bench press, eighty kilos for ten.”"
                 }
-                else -> model.receiveSpeech(active, set, prefs.getBoolean("review", false) || set.needsReview(words.drop(1), score))
+                else -> model.receiveSpeech(active, set, prefs.getBoolean("review", false) || set.needsReview(words.drop(1), score, selected))
             }
         }
         stop = speech::close
@@ -114,7 +115,7 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
         AlertDialog(
             onDismissRequest = ::cancel,
             title = { Text(label) },
-            text = { Text("Say “Bench press, eighty kilos for ten.”") },
+            text = { Text("Say “Bench 80 for 10” or, with an exercise selected, “80 by 10”.") },
             confirmButton = { TextButton(onClick = ::cancel) { Text("Cancel listening") } },
         )
     }

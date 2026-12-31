@@ -1,7 +1,5 @@
 package com.astroabd.gymtracking
 
-val exerciseChoices = listOf("Bench press", "Squat", "Deadlift")
-
 data class SetDraft(val exercise: String, val weight: String, val reps: String)
 
 data class SetValues(val kg: String, val reps: Int)
@@ -13,9 +11,9 @@ fun validatedSet(weight: String, reps: String): SetValues? {
     return SetValues(kg, count)
 }
 
-fun SetDraft.needsReview(alternatives: List<String>, confidence: Float?): Boolean =
+fun SetDraft.needsReview(alternatives: List<String>, confidence: Float?, selected: String?): Boolean =
     (confidence != null && confidence >= 0f && confidence < 0.7f) ||
-        alternatives.any { parseSet(it) != this }
+        alternatives.any { parseSet(it, selected) != this }
 
 private val numbers = ("zero one two three four five six seven eight nine ten eleven twelve thirteen " +
     "fourteen fifteen sixteen seventeen eighteen nineteen").split(" ")
@@ -55,22 +53,21 @@ private fun weight(text: String): String? {
     return "$integer.${fraction.joinToString("")}"
 }
 
-private val exerciseNames = exerciseChoices.associateBy { it.lowercase() } + mapOf(
-    "bench" to "Bench press",
-    "squats" to "Squat",
-    "dead lift" to "Deadlift",
-)
+private val exerciseNames = catalog.flatMap { exercise -> exercise.keys.map { it to exercise.name } }
+    .sortedByDescending { it.first.length }
 
-private val singleSet = Regex("""(.+?) *(?:kg|kilos?|kilograms?)\s*(?:for|x|×)\s*(.+?)(?: reps?)?""")
+private val singleSet = Regex("""(.+?) *(?:kg|kilos?|kilograms?)?\s*(?:for|by|times|(?<![a-z])x(?![a-z])|×)\s*(.+?)(?: reps?)?""")
 
-fun parseSet(text: String): SetDraft? {
+fun parseSet(text: String, selected: String?): SetDraft? {
     val input = text.lowercase().trim().trimEnd('.', '!', '?')
         .replace(Regex("""(?<=[a-z])-(?=[a-z])"""), " ")
         .replace(Regex(""",(?=\s|$)"""), " ")
         .replace(Regex("""\s+"""), " ")
-    val name = exerciseNames.keys.firstOrNull { input.startsWith("$it ") } ?: return null
-    val exercise = exerciseNames.getValue(name)
-    val match = singleSet.matchEntire(input.drop(name.length + 1)) ?: return null
+        .normalizeAliases()
+    val named = exerciseNames.firstOrNull { input.startsWith("${it.first} ") }
+    val exercise = named?.second ?: selected ?: return null
+    val numbers = named?.let { input.drop(it.first.length + 1) } ?: input
+    val match = singleSet.matchEntire(numbers) ?: return null
     val kg = weight(match.groupValues[1]) ?: return null
     val reps = whole(match.groupValues[2])?.takeIf { it > 0 } ?: return null
     return SetDraft(exercise, kg.toBigDecimal().stripTrailingZeros().toPlainString(), reps.toString())
