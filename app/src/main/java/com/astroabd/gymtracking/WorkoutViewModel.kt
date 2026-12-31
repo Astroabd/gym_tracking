@@ -8,8 +8,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+data class VoiceChange(
+    val prompt: String, val row: CompletedSet? = null, val count: Int? = null, val redo: Boolean = false,
+)
+
+data class WorkoutRows(val exercises: List<String>, val sets: List<CompletedSet>)
+
 data class Session(
     val workout: Workout,
+    val change: VoiceChange? = null,
+    val editing: CompletedSet? = null,
+    val undo: List<WorkoutRows> = emptyList(),
+    val redo: List<WorkoutRows> = emptyList(),
     val voiceDraft: SetDraft? = null,
     val needsLoad: Boolean = false,
     val reviewing: Boolean = false,
@@ -19,6 +29,9 @@ data class Session(
     val saving: Boolean = false,
     val error: String? = null,
 ) {
+    val rows get() = WorkoutRows(exercises, sets)
+    fun changedFrom(before: Session) = copy(undo = before.undo + before.rows, redo = emptyList())
+
     val occurrences get() = exercises.mapIndexed { index, name ->
         ExerciseOccurrence(workout.id, index, name)
     }
@@ -141,7 +154,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
     fun addExercise(name: String) {
         val active = current.value ?: return
         if (active.needsLoad || active.saving || active.workout.finishedAt != null) return
-        val changed = active.copy(exercises = active.exercises + name, error = null)
+        val changed = active.copy(exercises = active.exercises + name, error = null).changedFrom(active)
         if (active.sets.isEmpty()) {
             current.value = changed
         } else {
@@ -218,9 +231,94 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
             val active = if (before.exercises.lastOrNull() == exercise) before
                 else before.copy(exercises = before.exercises + exercise)
             val workout = active.markTrainingAction()
-            val set = CompletedSet(workout.id, active.exercises.lastIndex, values.kg, values.reps)
+            val set = CompletedSet(workout.id, active.exercises.lastIndex, values.kg, values.reps, type = draft.type)
             val results = log.record(workout, active.occurrences, set)
             active.copy(workout = workout, continuedAt = null, sets = results, voiceDraft = null, error = null)
+                .changedFrom(before)
+        }
+    }
+
+    fun voiceEdit(before: Session, words: String, review: Boolean): Boolean {
+        if (current.value !== before || before.saving) return false
+        val latest = before.sets.maxByOrNull { it.id }
+        val row = before.sets.lastOrNull { it.exercisePosition == before.exercises.lastIndex }
+        val action = when {
+            words == "undo that" && before.undo.isNotEmpty() -> VoiceChange("Undo the last action?")
+            words == "redo" && before.redo.isNotEmpty() -> VoiceChange("Redo the last action?", redo = true)
+            latest == null -> return false
+            words == "remove the last set" ->
+                VoiceChange("Remove the last ${before.exercises[latest.exercisePosition]} set?", latest)
+            words.startsWith("actually ") -> {
+                val count = spokenCount(words.removePrefix("actually ").removeSuffix(" reps")) ?: return false
+                val target = row ?: latest
+                val name = before.exercises[target.exercisePosition]
+                VoiceChange("Change $name from ${target.reps} to $count reps?", target, count)
+            }
+            else -> return false
+        }
+        // Keep a structured draft for retry without retaining any speech transcript.
+        current.value = before.copy(change = action, error = null)
+        if (!review && (action.row == null || (row == latest && row == action.row))) confirmChange()
+        return true
+    }
+
+    fun confirmChange() {
+        val change = current.value?.change ?: return
+        val row = change.row
+        when {
+            row == null -> reverse(change.redo)
+            change.count == null -> replaceRow(row, null)
+            else -> replaceRow(row, row.copy(reps = change.count))
+        }
+    }
+
+    fun cancelChange() {
+        val active = current.value ?: return
+        if (!active.saving) current.value = active.copy(change = null, error = null)
+    }
+
+    fun edit(row: CompletedSet?) {
+        val active = current.value ?: return
+        if (!active.saving && (row == null || row in active.sets)) {
+            current.value = active.copy(editing = row, error = null)
+        }
+    }
+
+    fun correct(row: CompletedSet, weight: String, reps: String, type: String) {
+        val active = current.value ?: return
+        val values = validatedSet(weight, reps)
+        if (values == null) {
+            current.value = active.copy(error = "Check weight and reps.")
+            return
+        }
+        replaceRow(row, row.copy(weight = values.kg, reps = values.reps, type = type))
+    }
+
+    fun replaceRow(row: CompletedSet, replacement: CompletedSet?) {
+        val active = current.value ?: return
+        if (row !in active.sets || (replacement != null && replacement.id != row.id)) return
+        val sets = active.sets.mapNotNull { if (it.id == row.id) replacement else it }
+        restore(active, active.copy(sets = sets).changedFrom(active))
+    }
+
+    fun reverse(redo: Boolean) {
+        val active = current.value ?: return
+        val target = (if (redo) active.redo else active.undo).lastOrNull() ?: return
+        restore(active, active.copy(
+            exercises = target.exercises, sets = target.sets,
+            undo = if (redo) active.undo + active.rows else active.undo.dropLast(1),
+            redo = if (redo) active.redo.dropLast(1) else active.redo + active.rows,
+        ))
+    }
+
+    private fun restore(before: Session, target: Session) {
+        if (before.saving || before.workout.finishedAt != null) return
+        withStorage(before, "Could not change this set. Retry or reopen the workout.") {
+            val after = target.copy(
+                workout = before.markTrainingAction(), continuedAt = null, editing = null, change = null, error = null,
+            )
+            log.restore(before, after)
+            after
         }
     }
 

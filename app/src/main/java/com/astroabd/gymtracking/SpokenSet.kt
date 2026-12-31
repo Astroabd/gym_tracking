@@ -1,6 +1,6 @@
 package com.astroabd.gymtracking
 
-data class SetDraft(val exercise: String, val weight: String, val reps: String)
+data class SetDraft(val exercise: String, val weight: String, val reps: String, val type: String = "Working")
 
 data class SetValues(val kg: String, val reps: Int)
 
@@ -58,19 +58,27 @@ private val exerciseNames = catalog.flatMap { exercise -> exercise.keys.map { it
 
 private val singleSet = Regex("""(.+?) *(?:kg|kilos?|kilograms?)?\s*(?:for|by|times|(?<![a-z])x(?![a-z])|×)\s*(.+?)(?: reps?)?""")
 
+fun spokenCount(words: String) = whole(words)?.takeIf { it > 0 }
+
 fun parseSet(text: String, selected: String?): SetDraft? {
-    val input = text.lowercase().trim().trimEnd('.', '!', '?')
+    val raw = text.lowercase().trim().trimEnd('.', '!', '?')
         .replace(Regex("""(?<=[a-z])-(?=[a-z])"""), " ")
         .replace(Regex(""",(?=\s|$)"""), " ")
         .replace(Regex("""\s+"""), " ")
         .normalizeAliases()
+    val type = when {
+        raw.startsWith("warm up ") -> "Warm-up"
+        raw.startsWith("drop set ") -> "Drop"
+        else -> "Working"
+    }
+    val input = raw.removePrefix("warm up ").removePrefix("drop set ").removePrefix("working set ")
     val named = exerciseNames.firstOrNull { input.startsWith("${it.first} ") }
     val exercise = named?.second ?: selected ?: return null
     val numbers = named?.let { input.drop(it.first.length + 1) } ?: input
     val match = singleSet.matchEntire(numbers) ?: return null
     val kg = weight(match.groupValues[1]) ?: return null
     val reps = whole(match.groupValues[2])?.takeIf { it > 0 } ?: return null
-    return SetDraft(exercise, kg.toBigDecimal().stripTrailingZeros().toPlainString(), reps.toString())
+    return SetDraft(exercise, kg.toBigDecimal().stripTrailingZeros().toPlainString(), reps.toString(), type)
 }
 
 // Provisional review thresholds. A confirmed set is still allowed.

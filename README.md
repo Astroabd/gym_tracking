@@ -55,3 +55,9 @@ Run `./gradlew testDebugUnitTest --tests "*VoiceFlowTest"` for simulated Android
 Choose **Add exercise** and search by movement or alias, combine equipment and muscle filters, or tap a star to add a favorite. Try “flat press” and “incline machine chest press” in separate workouts. Confirm each has its own previous results after reopening offline. Clear an empty search and check the active workout.
 
 Try “bench 80 for 10”, then “80 by eight” for the selected exercise. Keep a separator such as “for”, “by” or “times” between numbers. Check recognition in gym noise on the phone.
+
+## Set corrections (#6)
+
+Tap a result to correct its weight, reps or type, or remove just that set. Undo and redo cover the current open workout. Reopening retains committed results and starts a fresh undo history. Removing the last result returns to an unsaved draft.
+
+Try “warm up bench 40 by 8” then “actually six”, “undo that” and “redo”. Corrections by speech target the latest recorded set. When Always review is enabled or the transcript is uncertain, edit the row by touch. Force-stop after a correction and verify the saved value on the phone.

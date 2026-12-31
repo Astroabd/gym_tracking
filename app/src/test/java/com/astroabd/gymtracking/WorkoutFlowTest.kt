@@ -421,4 +421,73 @@ class WorkoutFlowTest {
             ui.onNodeWithText("Previous · 40 kg × 9").assertDoesNotExist()
         }
     }
+
+    @Test
+    fun correctionsKeepIdentityAndRedoOnlyUntilANewEdit() {
+        startBench()
+        log("60", "8")
+        result("60 kg × 8")
+        log("70", "7")
+        result("70 kg × 7")
+        tap("Working · 60 kg × 8")
+        tap("Warm-up")
+        ui.onNodeWithText("Edit reps").performTextReplacement("6")
+        tap("Save changes")
+        waitFor("Warm-up · 60 kg × 6")
+        tap("Undo")
+        result("60 kg × 8")
+        tap("Redo")
+        waitFor("Warm-up · 60 kg × 6")
+        tap("Working · 70 kg × 7")
+        tap("Remove set")
+        ui.waitUntil(5000) { ui.onAllNodesWithText("Working · 70 kg × 7").fetchSemanticsNodes().isEmpty() }
+        tap("Undo")
+        result("70 kg × 7")
+        tap("Working · 70 kg × 7")
+        tap("Drop")
+        tap("Save changes")
+        waitFor("Drop · 70 kg × 7")
+        ui.onNodeWithText("Redo").assertIsNotEnabled()
+        ui.activityRule.scenario.close()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tap("Resume workout")
+            waitFor("Warm-up · 60 kg × 6")
+            waitFor("Drop · 70 kg × 7")
+            tap("Finish workout")
+            tap("Home")
+            waitFor("Bench press · 2 sets")
+        }
+    }
+
+    @Test
+    fun saveFailureKeepsTheDraftAndStaleRowsCannotOverwriteNewResults() {
+        startBench()
+        log("60", "8")
+        result("60 kg × 8")
+        tap("Working · 60 kg × 8")
+        ui.onNodeWithText("Edit reps").performTextReplacement("5")
+        val file = ui.activity.getDatabasePath("training.db")
+        val error = "Could not change this set. Retry or reopen the workout."
+        android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, 0).use { db ->
+            db.execSQL("CREATE TRIGGER reject BEFORE UPDATE ON CompletedSet BEGIN SELECT RAISE(ABORT, 'disk error'); END")
+            tap("Save changes")
+            waitFor(error)
+            waitFor("5")
+            db.execSQL("DROP TRIGGER reject")
+            tap("Save changes")
+            result("60 kg × 5")
+            tap("Working · 60 kg × 5")
+            ui.onNodeWithText("Edit reps").performTextReplacement("3")
+            db.execSQL("UPDATE CompletedSet SET reps = 9")
+            tap("Save changes")
+            waitFor(error)
+            waitFor("3")
+        }
+        tap("Cancel")
+        ui.activityRule.scenario.close()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tap("Resume workout")
+            result("60 kg × 9")
+        }
+    }
 }

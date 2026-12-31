@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -143,7 +144,7 @@ private fun Home(model: WorkoutViewModel) {
 private fun Workout.dateLabel(): String = DateFormat.getDateTimeInstance().format(Date(startedAt))
 
 @Composable
-private fun ExerciseResults(session: Session) {
+private fun ExerciseResults(session: Session, edit: ((CompletedSet) -> Unit)? = null) {
     val byPosition = session.sets.groupBy { it.exercisePosition }
     session.exercises.forEachIndexed { index, name ->
         val sets = byPosition[index].orEmpty()
@@ -154,6 +155,7 @@ private fun ExerciseResults(session: Session) {
                 sets.forEach { set ->
                     Text(
                         "${set.type} · ${set.weight} ${set.unit} × ${set.reps}",
+                        modifier = if (edit == null) Modifier else Modifier.fillMaxWidth().clickable { edit(set) }.padding(vertical = 8.dp),
                         color = Success, style = MaterialTheme.typography.titleMedium,
                     )
                 }
@@ -206,6 +208,10 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
         ExerciseLibrary(model) { picking = false }
         return
     }
+    active.editing?.let {
+        EditSet(it, active, model)
+        return
+    }
     val scroll = rememberScrollState()
     LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
     Column(
@@ -213,7 +219,13 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("Workout", style = MaterialTheme.typography.headlineLarge)
-        ExerciseResults(active)
+        ExerciseResults(active, if (active.voiceDraft == null) model::edit else null)
+        if (active.undo.isNotEmpty() || active.redo.isNotEmpty()) {
+            if (active.voiceDraft == null) Row {
+                TextButton({ model.reverse(false) }, enabled = !active.saving && active.undo.isNotEmpty()) { Text("Undo") }
+                TextButton({ model.reverse(true) }, enabled = !active.saving && active.redo.isNotEmpty()) { Text("Redo") }
+            }
+        }
         if (active.exercises.isNotEmpty() && active.voiceDraft == null) {
             key(active.exercises.size) { SetEntry(active, model::record) }
         }
@@ -260,7 +272,7 @@ private fun SetEntry(active: Session, onLog: (String, String) -> Unit) {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
     }
-    active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    if (active.change == null) active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     Button(
         onClick = {
             focus.clearFocus()

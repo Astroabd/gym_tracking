@@ -36,6 +36,17 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
     val prefs = remember { context.getSharedPreferences("speech", Context.MODE_PRIVATE) }
     var settings by remember { mutableStateOf(false) }
     val review = active.voiceDraft
+    active.change?.let { change ->
+        AlertDialog(
+            onDismissRequest = model::cancelChange,
+            title = { Text(change.prompt) },
+            text = { active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) } },
+            confirmButton = {
+                TextButton(model::confirmChange, enabled = !active.saving) { Text("Apply change") }
+            },
+            dismissButton = { TextButton(model::cancelChange) { Text("Cancel") } },
+        )
+    }
     var message by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var stop by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -63,7 +74,10 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
             cancel()
             val selected = active.exercises.lastOrNull()
             val set = words.firstOrNull()?.let { parseSet(it, selected) }
+            val clear = !prefs.getBoolean("review", false) &&
+                (score == null || score < 0f || score >= 0.7f) && words.distinct().size == 1
             when {
+                set == null && model.voiceEdit(active, words.firstOrNull().orEmpty().lowercase().trim().trimEnd('.', '!'), !clear) -> Unit
                 set == null -> message = if (words.firstOrNull()?.let { text ->
                     catalog.any { text.startsWith(it.name, ignoreCase = true) }
                 } == true) {
@@ -137,6 +151,7 @@ private fun ReviewSet(set: SetDraft, enabled: Boolean, onDiscard: () -> Unit, on
         ) {
             Text("Review voice set", style = MaterialTheme.typography.titleLarge)
             Text(set.exercise, color = MaterialTheme.colorScheme.primary)
+            Text(set.type)
             OutlinedTextField(
                 weight, { weight = it }, singleLine = true, label = { Text("Voice weight (kg)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
