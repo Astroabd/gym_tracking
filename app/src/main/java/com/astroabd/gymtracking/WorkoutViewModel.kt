@@ -31,6 +31,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
     val session = current.asStateFlow()
 
     val workouts = log.history()
+    val previous = log.previous()
 
     private val reminderError = MutableStateFlow<String?>(null)
     val homeError = reminderError.asStateFlow()

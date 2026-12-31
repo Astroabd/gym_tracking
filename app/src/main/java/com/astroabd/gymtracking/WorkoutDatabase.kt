@@ -57,6 +57,8 @@ data class HistoryEntry(
     val setCount: Int,
 )
 
+data class PriorSet(val name: String, val startedAt: Long, @Embedded val result: CompletedSet)
+
 @Dao
 abstract class WorkoutLog {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -78,6 +80,14 @@ abstract class WorkoutLog {
         ORDER BY s.id DESC LIMIT 1
     """)
     abstract suspend fun recentWeight(exercise: String): String?
+
+    @Query("""
+        SELECT s.*, e.name, w.startedAt FROM CompletedSet s JOIN ExerciseOccurrence e
+        ON e.workoutId = s.workoutId AND e.position = s.exercisePosition
+        JOIN Workout w ON w.id = s.workoutId WHERE w.finishedAt IS NOT NULL
+        ORDER BY w.startedAt DESC, s.id DESC
+    """)
+    abstract fun previous(): Flow<List<PriorSet>>
 
     @Query("SELECT * FROM CompletedSet WHERE workoutId = :id ORDER BY exercisePosition, id")
     abstract suspend fun sets(id: String): List<CompletedSet>

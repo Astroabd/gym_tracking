@@ -201,7 +201,11 @@ private fun Summary(session: Session, model: WorkoutViewModel) {
 private fun Logging(active: Session, model: WorkoutViewModel) {
     BackHandler { if (active.voiceDraft != null) model.discardVoice() else model.home() }
     val needsReview = active.sets.isNotEmpty() && isDue(active.workout.reviewAt, model)
-    var picking by remember { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    if (picking) {
+        ExerciseLibrary(model) { picking = false }
+        return
+    }
     val scroll = rememberScrollState()
     LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
     Column(
@@ -234,20 +238,6 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
             ) { Text("Finish workout") }
         }
         if (active.sets.isNotEmpty()) ReminderInterval(active, model)
-    }
-    if (picking) {
-        AlertDialog(
-            onDismissRequest = { picking = false },
-            title = { Text("Choose exercise") },
-            text = {
-                Column {
-                    exerciseChoices.forEach { name ->
-                        TextButton(onClick = { model.addExercise(name); picking = false }) { Text(name) }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } },
-        )
     }
 }
 

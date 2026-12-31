@@ -332,4 +332,20 @@ class VoiceFlowTest {
         visible("Working · 80 kg × 10")
         ui.onAllNodesWithText("Bench press").assertCountEquals(1)
     }
+
+    @Test
+    fun libraryAliasesAndSelectedExerciseAllowShortVoiceCommands() {
+        tap("Start workout")
+        fun say(words: String) {
+            val mic = listen()
+            ui.runOnIdle { mic.triggerOnResults(recognition(words)) }
+        }
+        say("bench 80 for 10")
+        visible("Working · 80 kg × 10")
+        say("eighty by eight")
+        visible("Working · 80 kg × 8")
+        say("hammer curl 15 times 9")
+        visible("Dumbbell hammer curl")
+        visible("Working · 15 kg × 9")
+    }
 }
