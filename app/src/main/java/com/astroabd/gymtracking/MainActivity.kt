@@ -199,7 +199,7 @@ private fun Summary(session: Session, model: WorkoutViewModel) {
 
 @Composable
 private fun Logging(active: Session, model: WorkoutViewModel) {
-    BackHandler { model.home() }
+    BackHandler { if (active.voiceDraft != null) model.discardVoice() else model.home() }
     val needsReview = active.sets.isNotEmpty() && isDue(active.workout.reviewAt, model)
     var picking by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
@@ -210,10 +210,14 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
     ) {
         Text("Workout", style = MaterialTheme.typography.headlineLarge)
         ExerciseResults(active)
-        if (active.exercises.isNotEmpty()) {
+        if (active.exercises.isNotEmpty() && active.voiceDraft == null) {
             key(active.exercises.size) { SetEntry(active, model::record) }
         }
         VoiceEntry(active, model)
+        if (active.voiceDraft != null) {
+            if (active.sets.isNotEmpty()) ReminderInterval(active, model)
+            return@Column
+        }
         OutlinedButton(
             onClick = { picking = true }, enabled = !active.saving, modifier = Modifier.fillMaxWidth(),
         ) { Text("Add exercise") }

@@ -1,37 +1,41 @@
 package com.astroabd.gymtracking
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.LifecycleStartEffect
-import kotlinx.coroutines.launch
-import android.content.Context
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.res.painterResource
 import android.Manifest
+import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
 import android.speech.SpeechRecognizer
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
+
+@ChecksSdkIntAtLeast(api = 33)
+private fun canCheckSpeech(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
 
 @Composable
 fun VoiceEntry(active: Session, model: WorkoutViewModel) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("speech", Context.MODE_PRIVATE) }
-    var alwaysReview by remember { mutableStateOf(prefs.getBoolean("review", false)) }
-    var limit by remember { mutableStateOf(prefs.getInt("timeout", 15)) }
     var settings by remember { mutableStateOf(false) }
-    var review by remember(active) { mutableStateOf<SpokenSet?>(null) }
+    val review = active.voiceDraft
     var message by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var stop by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -47,7 +51,7 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
     LifecycleStartEffect(Unit) { onStopOrDispose { awaitingPermission = false } }
 
     fun begin() {
-        if (Build.VERSION.SDK_INT < 33 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+        if (!canCheckSpeech(context)) {
             message = UNAVAILABLE
             return
         }
@@ -66,18 +70,11 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
                 } else {
                     "Name one exercise, weight in kilos and reps. Try “Bench press, eighty kilos for ten.”"
                 }
-                alwaysReview || (score != null && score >= 0f && score < 0.7f) ||
-                    words.drop(1).any { parseSet(it) != set } -> review = set
-                else -> scope.launch {
-                    val unusual = model.isUnusual(set)
-                    if (model.session.value === active) {
-                        if (unusual) review = set else model.recordSpoken(active, set)
-                    }
-                }
+                else -> model.receiveSpeech(active, set, prefs.getBoolean("review", false) || set.needsReview(words.drop(1), score))
             }
         }
         stop = speech::close
-        speech.start(limit)
+        speech.start(prefs.getInt("timeout", 15))
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (awaitingPermission) {
@@ -92,18 +89,18 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
     ) {
         OutlinedButton(
             onClick = {
-            when {
-                Build.VERSION.SDK_INT < 33 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context) ->
-                    message = UNAVAILABLE
-                context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ->
-                    begin()
-                else -> {
-                    awaitingPermission = true
-                    permission.launch(Manifest.permission.RECORD_AUDIO)
+                when {
+                    !canCheckSpeech(context) ->
+                        message = UNAVAILABLE
+                    context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ->
+                        begin()
+                    else -> {
+                        awaitingPermission = true
+                        permission.launch(Manifest.permission.RECORD_AUDIO)
+                    }
                 }
-            }
-        },
-        enabled = !active.saving && stop == null && review == null,
+            },
+            enabled = !active.saving && stop == null && review == null,
             modifier = Modifier.weight(1f).heightIn(min = 52.dp),
         ) {
             Icon(painterResource(R.drawable.ic_microphone), contentDescription = null)
@@ -112,41 +109,7 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
         }
         TextButton(onClick = { settings = true }) { Text("Voice settings") }
     }
-    if (settings) {
-        AlertDialog(
-            onDismissRequest = { settings = false },
-            title = { Text("Voice settings") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth().toggleable(alwaysReview, role = Role.Switch) {
-                            alwaysReview = it
-                            prefs.edit().putBoolean("review", it).apply()
-                        },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Always review", Modifier.weight(1f))
-                        Switch(checked = alwaysReview, onCheckedChange = null)
-                    }
-                    Text("When off, clear sets save immediately. Uncertain numbers still need confirmation.")
-                    Text("Listening limit")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(10, 15, 30).forEach { seconds ->
-                            FilterChip(
-                                selected = limit == seconds,
-                                onClick = {
-                                    limit = seconds
-                                    prefs.edit().putInt("timeout", seconds).apply()
-                                },
-                                label = { Text("$seconds s") },
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { settings = false }) { Text("Done") } },
-        )
-    }
+    if (settings) VoiceSettings(prefs) { settings = false }
     status?.let { label ->
         AlertDialog(
             onDismissRequest = ::cancel,
@@ -156,18 +119,16 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
         )
     }
     review?.let { set ->
-        ReviewSet(set, onDiscard = { review = null }) { corrected ->
-            review = null
-            model.recordSpoken(active, corrected)
-        }
+        ReviewSet(set, !active.saving, model::discardVoice, model::confirmVoice)
+        active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
     message?.let { Text(it, color = MaterialTheme.colorScheme.onSurface) }
 }
 
 @Composable
-private fun ReviewSet(set: SpokenSet, onDiscard: () -> Unit, onSave: (SpokenSet) -> Unit) {
-    var weight by remember { mutableStateOf(set.weight) }
-    var reps by remember { mutableStateOf(set.reps) }
+private fun ReviewSet(set: SetDraft, enabled: Boolean, onDiscard: () -> Unit, onSave: (SetDraft) -> Unit) {
+    var weight by rememberSaveable(set) { mutableStateOf(set.weight) }
+    var reps by rememberSaveable(set) { mutableStateOf(set.reps) }
     Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp) {
         Column(
             Modifier.fillMaxWidth().padding(20.dp),
@@ -184,12 +145,51 @@ private fun ReviewSet(set: SpokenSet, onDiscard: () -> Unit, onSave: (SpokenSet)
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = onDiscard) { Text("Discard") }
+                TextButton(enabled = enabled, onClick = onDiscard) { Text("Discard") }
                 Button(
                     onClick = { onSave(set.copy(weight = weight, reps = reps)) },
-                    enabled = weight.matches(Regex("""[0-9]+([.,][0-9]+)?""")) && (reps.toIntOrNull() ?: 0) > 0,
+                    enabled = enabled && validatedSet(weight, reps) != null,
                 ) { Text("Save set") }
             }
         }
     }
+}
+
+@Composable
+private fun VoiceSettings(prefs: SharedPreferences, close: () -> Unit) {
+    var alwaysReview by remember { mutableStateOf(prefs.getBoolean("review", false)) }
+    var limit by remember { mutableStateOf(prefs.getInt("timeout", 15)) }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Voice settings") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().toggleable(alwaysReview, role = Role.Switch) {
+                        alwaysReview = it
+                        prefs.edit { putBoolean("review", alwaysReview) }
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Always review", Modifier.weight(1f))
+                    Switch(checked = alwaysReview, onCheckedChange = null)
+                }
+                Text("When off, clear sets save immediately. Uncertain numbers still need confirmation.")
+                Text("Listening limit")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(10, 15, 30).forEach { seconds ->
+                        FilterChip(
+                            selected = limit == seconds,
+                            onClick = {
+                                limit = seconds
+                                prefs.edit { putInt("timeout", seconds) }
+                            },
+                            label = { Text("$seconds s") },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = close) { Text("Done") } },
+    )
 }

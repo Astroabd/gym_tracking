@@ -1,25 +1,25 @@
 package com.astroabd.gymtracking
 
-import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.lifecycle.Lifecycle
+import android.Manifest
 import android.content.pm.PackageManager
-import androidx.test.core.app.ActivityScenario
+import android.os.Bundle
+import android.speech.RecognitionSupport
+import android.speech.SpeechRecognizer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
 import org.junit.Assert.assertTrue
-import android.Manifest
-import android.os.Bundle
-import android.speech.SpeechRecognizer
-import android.speech.RecognitionSupport
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowSpeechRecognizer
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSpeechRecognizer
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w412dp-h915dp")
@@ -29,6 +29,13 @@ class VoiceFlowTest {
     private fun visible(text: String) {
         ui.waitUntil(5_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithText(text).assertIsDisplayed()
+    }
+
+    private fun logByTouch() {
+        ui.onNodeWithText("Weight (kg)").performTextReplacement("80")
+        ui.onNodeWithText("Reps").performTextReplacement("10")
+        tap("Log set")
+        visible("Working · 80 kg × 10")
     }
 
     private fun tap(text: String) {
@@ -44,10 +51,7 @@ class VoiceFlowTest {
         visible("Offline speech is unavailable here. Enter your set by touch.")
         tap("Add exercise")
         tap("Bench press")
-        ui.onNodeWithText("Weight (kg)").performTextReplacement("80")
-        ui.onNodeWithText("Reps").performTextReplacement("10")
-        tap("Log set")
-        visible("Working · 80 kg × 10")
+        logByTouch()
     }
 
     @Test
@@ -115,6 +119,7 @@ class VoiceFlowTest {
         visible("Deadlift · 1 set")
     }
 
+    @Suppress("DEPRECATION") // Deliver the system permission response through the activity.
     @Test
     fun deniedAndRevokedMicrophonePermissionKeepVoiceFromSaving() {
         tap("Start workout")
@@ -187,10 +192,7 @@ class VoiceFlowTest {
         tap("Start workout")
         tap("Add exercise")
         tap("Squat")
-        ui.onNodeWithText("Weight (kg)").performTextReplacement("80")
-        ui.onNodeWithText("Reps").performTextReplacement("10")
-        tap("Log set")
-        visible("Working · 80 kg × 10")
+        logByTouch()
         val normal = listen()
         ui.runOnIdle { normal.triggerOnResults(recognition("squat eighty-two point five kilograms for eight reps")) }
         visible("Working · 82.5 kg × 8")
@@ -273,5 +275,61 @@ class VoiceFlowTest {
         val retry = listen()
         ui.runOnIdle { retry.triggerOnResults(recognition("squat 80 kilograms for 10")) }
         visible("Working · 80 kg × 10")
+    }
+
+    @Test
+    fun equivalentTranscriptsDoNotMakeAClearSetAmbiguous() {
+        tap("Start workout")
+        val mic = listen()
+        ui.runOnIdle {
+            mic.triggerOnResults(
+                recognition("bench press 80 kg for ten", "bench press 80.0 kilograms for 10 reps"),
+            )
+        }
+        visible("Working · 80 kg × 10")
+        ui.onNodeWithText("Review voice set").assertDoesNotExist()
+    }
+
+    @Test
+    fun fractionalDigitsAfterPointKeepLeadingZeros() {
+        tap("Start workout")
+        val mic = listen()
+        ui.runOnIdle { mic.triggerOnResults(recognition("squat eighty point 05 kilos for ten")) }
+        visible("Working · 80.05 kg × 10")
+    }
+
+    @Test
+    fun reviewEditsSurviveChangingTheWorkoutReminder() {
+        tap("Start workout")
+        tap("Add exercise")
+        tap("Bench press")
+        logByTouch()
+        val mic = listen()
+        ui.runOnIdle { mic.triggerOnResults(recognition("bench press 225 kg for 5")) }
+        visible("Review voice set")
+        ui.onNodeWithText("Voice weight (kg)").performTextReplacement("85")
+        tap("Reminder · 60 min")
+        tap("15 min")
+        visible("Reminder · 15 min")
+        tap("Save set")
+        visible("Working · 85 kg × 5")
+        ui.onNodeWithText("Working · 225 kg × 5").assertDoesNotExist()
+    }
+
+    @Test
+    fun benchAliasUsesTheSelectedBenchPressAndReviewsAJumpFromZero() {
+        tap("Start workout")
+        tap("Add exercise")
+        tap("Bench press")
+        ui.onNodeWithText("Weight (kg)").performTextReplacement("0")
+        ui.onNodeWithText("Reps").performTextReplacement("10")
+        tap("Log set")
+        visible("Working · 0 kg × 10")
+        val mic = listen()
+        ui.runOnIdle { mic.triggerOnResults(recognition("bench, eighty kilos for ten")) }
+        visible("Review voice set")
+        tap("Save set")
+        visible("Working · 80 kg × 10")
+        ui.onAllNodesWithText("Bench press").assertCountEquals(1)
     }
 }
