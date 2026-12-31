@@ -352,4 +352,24 @@ class VoiceFlowTest {
         visible("Dumbbell hammer curl")
         visible("Working · 15 kg × 9")
     }
+
+    @Test
+    fun speechCorrectsTheLastSetWithoutAddingAnotherRow() {
+        tap("Start workout")
+        fun say(words: String) {
+            val mic = listen()
+            ui.runOnIdle { mic.triggerOnResults(recognition(words)) }
+        }
+        say("warm up bench 40 by 8")
+        visible("Warm-up · 40 kg × 8")
+        say("actually six")
+        visible("Warm-up · 40 kg × 6")
+        say("undo that")
+        visible("Warm-up · 40 kg × 8")
+        say("redo")
+        visible("Warm-up · 40 kg × 6")
+        tap("Finish workout")
+        tap("Home")
+        visible("Bench press · 1 set")
+    }
 }

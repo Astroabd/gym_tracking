@@ -63,7 +63,10 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
             cancel()
             val selected = active.exercises.lastOrNull()
             val set = words.firstOrNull()?.let { parseSet(it, selected) }
+            val clear = !prefs.getBoolean("review", false) &&
+                (score == null || score < 0f || score >= 0.7f) && words.distinct().size == 1
             when {
+                set == null && clear && model.voiceEdit(active, words.first().lowercase().trim().trimEnd('.', '!')) -> Unit
                 set == null -> message = if (words.firstOrNull()?.let { text ->
                     catalog.any { text.startsWith(it.name, ignoreCase = true) }
                 } == true) {
@@ -137,6 +140,7 @@ private fun ReviewSet(set: SetDraft, enabled: Boolean, onDiscard: () -> Unit, on
         ) {
             Text("Review voice set", style = MaterialTheme.typography.titleLarge)
             Text(set.exercise, color = MaterialTheme.colorScheme.primary)
+            Text(set.type)
             OutlinedTextField(
                 weight, { weight = it }, singleLine = true, label = { Text("Voice weight (kg)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

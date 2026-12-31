@@ -115,6 +115,45 @@ abstract class WorkoutLog {
         update(workout)
     }
 
+    @Query("SELECT * FROM Workout WHERE id = :id")
+    protected abstract suspend fun workout(id: String): Workout?
+
+    @Query("DELETE FROM ExerciseOccurrence WHERE workoutId = :id AND position >= :first")
+    protected abstract suspend fun trimExercises(id: String, first: Int)
+
+    @Delete
+    protected abstract suspend fun removeSet(set: CompletedSet)
+
+    @Update
+    protected abstract suspend fun revise(set: CompletedSet)
+
+    @Transaction
+    open suspend fun restore(before: Session, after: Session) {
+        val id = before.workout.id
+        val stored = workout(id)
+        // Compare and write in the same transaction. Never apply a row index to newer data.
+        if (sets(id) != before.sets || (stored != null &&
+            (stored.finishedAt != null || exercises(id) != before.exercises))) {
+            throw android.database.sqlite.SQLiteException("Stale workout")
+        }
+        if (after.sets.isEmpty()) {
+            delete(before.workout)
+            return
+        }
+        start(after.workout)
+        saveWorkout(after.workout, after.occurrences)
+        val old = before.sets.associateBy { it.id }
+        val next = after.sets.associateBy { it.id }
+        for (row in before.sets) if (row.id !in next) removeSet(row)
+        for (row in after.sets) {
+            when {
+                row.id !in old -> insert(row)
+                old[row.id] != row -> revise(row)
+            }
+        }
+        trimExercises(id, after.exercises.size)
+    }
+
     @Transaction
     open suspend fun record(workout: Workout, exercises: List<ExerciseOccurrence>, set: CompletedSet): List<CompletedSet> {
         start(workout)
