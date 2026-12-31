@@ -91,3 +91,15 @@ While logging, open **Add exercise**, search for a movement and choose **Create 
 **Merge into another exercise** is available from the custom editor. Choose an existing exercise, then review the destination. **Keep separate** cancels. **Confirm merge** permanently moves the source history and aliases to the destination. The destination keeps its own settings and instructions. Each recorded result retains its unit, load convention and set type. Set undo does not reverse a library merge.
 
 For a phone check, update an existing installation, reopen a prior workout and compare its results. In airplane mode create two similar machine variations with different loads. Cancel a merge, check both histories, then confirm only if they are duplicates. Reopen, search by each name and try an alias aloud. Verify the retained results once each. Automated tests cover the version 3 to 4 Room migration, synthetic speech callbacks, cancellation, confirmation and set undo during an active workout.
+
+## Unfamiliar spoken names (#12)
+
+In a workout, say “North incline press, sixty two point five pounds for seven”. If the name is new, check the captured numbers and choose a match or search the library. Review the exercise, unit and reps before saving. Saving remembers the spoken name for that exercise and records one set. Choose **Create variation** and select equipment to give it separate history instead. **Discard** drops the pending changes. With no spoken unit, check the default on the review screen.
+
+On the S25 Ultra in airplane mode, repeat the alias in another set and after reopening. Check that a similar machine still has separate results. Try a new name, discard it during review and confirm the set count stays unchanged. Test large text, keyboard access and noisy speech separately from the automated transcript tests.
+
+### Equipment motion
+
+Try 15 kg, 62.5 kg and 15 kg on Incline machine chest press and Face pull. The horizontal selector withdraws, changes rows and seats again. The stack stays supported during selection. Rows represent relative load because different machines have different plates and capacities. Use the displayed weight for logging. Check fast adjustments and reduced motion on the phone.
+
+The illustration uses the selector and pulley arrangement in the [Precor FTS Glide guide](https://static.precor.com/precor-at-home/legacy/CW33615-104_FTS_Glide_Assembly_Maintenance_Guide_with_Addendum_4-2016_WEB.pdf#page=20), the adjustable pad and arm on the [Life Fitness Axiom Multi-Press](https://www.lifefitness.com/en-us/catalog/strength-training/selectorized/axiom-series-multi-press) and a separate sliding carriage for [plate-loaded equipment](https://www.lifefitness.com/en-eu/catalog/strength-training/plate-loaded/plate-loaded-linear-leg-press).

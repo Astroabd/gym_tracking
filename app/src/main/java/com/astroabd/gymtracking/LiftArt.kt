@@ -25,12 +25,13 @@ fun LiftArt(
 ) {
     val style = LocalAppearance.current
     val metal = remember(style) { Metal(style.accent.tint.toArgb(), style.contrast) }
+    val tower = if (kind == "Cable" || kind == "Machine") rememberSelector(kind, load, unit, style.simple) else null
     val offset = remember(kind) { Animatable(0f) }
     var previous by remember(kind) { mutableFloatStateOf(load) }
     LaunchedEffect(kind, load, style.simple) {
         val delta = load - previous
         previous = load
-        if (!style.simple && delta != 0f) {
+        if (tower == null && kind != "Plate machine" && !style.simple && delta != 0f) {
             offset.snapTo(if (delta > 0) -6f else 6f)
             offset.animateTo(0f, tween(210))
         } else offset.snapTo(0f)
@@ -39,15 +40,16 @@ fun LiftArt(
         val scale = min(size.width / (if (hero) 235 else 350), size.height / (if (hero) 224 else 140))
         drawIntoCanvas { target ->
             target.nativeCanvas.withSave {
-                val level = lift()
+
                 translate(size.width / 2, size.height / 2)
                 scale(scale, scale)
                 translate(0f, offset.value)
-                when (kind) {
-                    "Cable", "Machine", "Plate machine" -> metal.machine(this, kind, level)
+                when {
+                    tower != null -> tower.draw(this, kind == "Cable", style.accent.tint.toArgb(), style.contrast)
+                    kind == "Plate machine" -> metal.plateMachine(this, lift())
                     else -> {
                         rotate(if (hero) -40f else -6f)
-                        translate(0f, (0.5f - level) * 11f)
+                        translate(0f, (0.5f - lift()) * 11f)
                         metal.freeWeight(this, kind == "Dumbbell", hero, load, disks, unit)
                     }
                 }
@@ -164,7 +166,7 @@ private class Metal(private val tint: Int, private val contrast: Boolean) {
         disc(-end, if (dumbbell) 9f else 5f, ink(tint, stroke = 1f))
     }
 
-    fun machine(c: Canvas, kind: String, level: Float) = with(c) {
+    fun plateMachine(c: Canvas, level: Float) = with(c) {
         ratio = .72f
         fun rail(ax: Float, ay: Float, bx: Float, by: Float, width: Float) {
             drawLine(ax, ay, bx, by, ink(black, stroke = width + 3f))
@@ -172,41 +174,13 @@ private class Metal(private val tint: Int, private val contrast: Boolean) {
             drawLine(ax - 1, ay, bx - 1, by, ink(tint, stroke = 1.65f))
         }
         rail(-105f, 58f, 107f, 58f, 9f)
-        if (kind == "Plate machine") {
-            rail(-94f, 52f, 52f, -54f, 10f)
-            rail(52f, -54f, 92f, 55f, 10f)
-            withSave {
-                translate(-40f + 60 * level, 14f - 43 * level)
-                rotate(-24f)
-                tube(-12f, 66f, 7f)
-                plate(-10f, 38f, 14f, "", "")
-                plate(-25f, 37f, 14f, "", "")
-            }
-            return@with
-        }
-        for (x in listOf(-98f, -25f)) rail(x, 54f, x, -54f, 6f)
-        rail(-98f, -53f, 57f, -53f, 8f)
-        val moving = (level * 12).toInt().coerceIn(0, 9)
-        for (i in 0..9) withSave {
-            translate(-61f, -20f + i * 7.5f - if (i < moving) level * 22 else 0f)
-            drawRoundRect(-32f, -3.4f, 32f, 3.4f, 2f, 2f, ink(white, finish(4f, rubber)))
-            drawLine(-30f, -3f, 30f, -3f, ink(if (i < moving) tint else white, stroke = .8f))
-            drawCircle(0f, 0f, 2.4f, ink(if (i == moving) tint else black))
-            if (i == moving) drawLine(0f, 0f, 38f, 0f, ink(tint, stroke = 3.2f))
-        }
-        rail(-61f, -45f, -61f, -21f - level * 22, 2f)
-        withSave { translate(54f, -49f); plate(0f, 15f, 6f, "", "") }
-        if (kind == "Cable") {
-            val y = -24f + level * 42f
-            rail(66f, -48f, 66f, y, 2f)
-            rail(66f, y, 35f, y + 23, 5f)
-            rail(66f, y, 97f, y + 23, 5f)
-            rail(33f, y + 23, 99f, y + 23, 9f)
-        } else {
-            rail(60f, -44f, 97f, 16f - level * 40, 6f)
-            rail(11f, 48f, 13f, -28f, 12f)
-            rail(9f, 30f, 63f, 30f, 13f)
-            rail(39f, 31f, 39f, 58f, 7f)
+        rail(-94f, 52f, 52f, -54f, 10f)
+        rail(52f, -54f, 92f, 55f, 10f)
+        withSave {
+            translate(-40f + 60 * level, 14f - 43 * level)
+            tube(-12f, 66f, 7f)
+            plate(-10f, 38f, 14f, "", "")
+            plate(-25f, 37f, 14f, "", "")
         }
     }
 }

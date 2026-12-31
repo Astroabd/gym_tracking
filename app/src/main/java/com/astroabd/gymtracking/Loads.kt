@@ -31,8 +31,10 @@ class LoadPreferences(context: Context, private val find: (String) -> Exercise) 
     private val prefs = context.getSharedPreferences("loads", 0)
     private fun equipment(name: String) = find(name).equipment
 
-    fun forExercise(name: String): Load {
-        val movement = find(name)
+    fun forExercise(name: String) = forExercise(find(name))
+
+    fun forExercise(movement: Exercise): Load {
+        val name = movement.name
         val equipment = movement.equipment
         val unit = prefs.getString("exercise:$name", null) ?: prefs.getString("equipment:$equipment", "kg")!!
         val convention = when (equipment) {

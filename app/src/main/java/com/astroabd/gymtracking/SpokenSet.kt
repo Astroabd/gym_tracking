@@ -57,12 +57,35 @@ private val singleSet = Regex("""(.+?) *(kg|kilos?|kilograms?|lbs?|pounds?)?\s*(
 
 fun spokenCount(words: String) = whole(words)?.takeIf { it > 0 }
 
-fun parseSets(text: String, selected: String?, index: ExerciseIndex): Set<SetDraft> = buildSet {
-    val raw = text.lowercase().trim().trimEnd('.', '!', '?')
+private fun cleanSpeech(text: String) = text.lowercase().trim().trimEnd('.', '!', '?')
         .replace(Regex("""(?<=[a-z])-(?=[a-z])"""), " ")
         .replace(Regex(""",(?=\s|$)"""), " ")
         .replace(Regex("""\s+"""), " ")
-        .normalizeAliases()
+
+// Try the longest complete numeric suffix only after known exercises and edit commands fail.
+fun unfamiliarSet(text: String, index: ExerciseIndex): SetDraft? {
+    val raw = cleanSpeech(text)
+    val type = when {
+        raw.startsWith("warm up ") -> "Warm-up"
+        raw.startsWith("drop set ") -> "Drop"
+        else -> "Working"
+    }
+    val input = raw.removePrefix("warm up ").removePrefix("drop set ").removePrefix("working set ")
+    for (split in input.indices) {
+        if (input[split] != ' ') continue
+        val name = input.take(split).replaceFirstChar { it.uppercase() }
+        val set = parseValues(input.substring(split + 1), name, type) ?: continue
+        val key = searchKey(name)
+        if (key.none { it in 'a'..'z' } || index.spoken.any { it.first == key } ||
+            key.substringAfterLast(' ') in listOf("or", "and", "point", "minus", "negative", "for", "by") ||
+            name.endsWith("-") || weight(key) != null) return null
+        return set
+    }
+    return null
+}
+
+fun parseSets(text: String, selected: String?, index: ExerciseIndex): Set<SetDraft> = buildSet {
+    val raw = cleanSpeech(text).normalizeAliases()
     // A name can include a command or the first word of the weight. Keep every complete reading.
     fun candidates(input: String, type: String) {
         for ((key, name) in index.spoken) {

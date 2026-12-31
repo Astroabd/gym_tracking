@@ -530,4 +530,76 @@ class VoiceFlowTest {
         visible("Bench press")
         visible("1 set · 10 reps")
     }
+
+    @Test
+    fun unfamiliarMachineKeepsMeasurementsAndCancelLeavesTheWorkoutAlone() {
+        tap("Start workout")
+        say("bench 80 by 8")
+        visible("Working · 80 kg × 8")
+        say("warm up north incline press sixty two point five pounds for seven")
+        visible("Match exercise")
+        visible("North incline press")
+        visible("Warm-up · 62.5 lb × 7")
+        visible("Incline machine chest press")
+        tap("Discard")
+        visible("1 set · 8 reps")
+        say("85 by 6")
+        visible("Working · 85 kg × 6")
+        tap("Finish workout")
+        tap("Home")
+        visible("Bench press · 2 sets")
+    }
+
+    @Test
+    fun confirmedAliasLogsOnceAndStaysWithTheRightMachineAfterReopening() {
+        tap("Start workout")
+        say("flat press 40 kilos for nine")
+        visible("Working · 40 kg × 9 · stack")
+        say("north incline press 62.5 kilos for eight")
+        tap("Incline machine chest press")
+        visible("Remember “North incline press” for Incline machine chest press")
+        tap("Save set")
+        visible("Working · 62.5 kg × 8 · stack")
+        say("north incline press 65 by 7")
+        visible("Working · 65 kg × 7 · stack")
+        visible("3 sets · 24 reps")
+        tap("Finish workout")
+        ui.activityRule.scenario.close()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tap("Start workout")
+            tap("Add exercise")
+            val search = ui.onNodeWithText("Search exercises")
+            search.performTextReplacement("north incline press")
+            visible("Incline machine chest press")
+            visible("Previous · 62.5 kg × 8 · stack")
+            visible("Previous · 65 kg × 7 · stack")
+            ui.onAllNodesWithText("Previous · 40 kg × 9 · stack").assertCountEquals(0)
+            search.performTextReplacement("flat press")
+            visible("Previous · 40 kg × 9 · stack")
+            ui.onAllNodesWithText("Previous · 65 kg × 7 · stack").assertCountEquals(0)
+        }
+    }
+
+    @Test
+    fun newSpokenVariationIsCreatedOnlyWithItsFirstConfirmedSet() {
+        tap("Start workout")
+        say("drop set atlas pullover 87.5 pounds for six")
+        tap("Create variation")
+        tap("Machine")
+        visible("Voice weight (lb)")
+        tap("Discard")
+        ui.onNodeWithText("Finish workout").assertDoesNotExist()
+        say("drop set atlas pullover 87.5 pounds for six")
+        tap("Create variation")
+        tap("Machine")
+        tap("Save set")
+        visible("Atlas pullover")
+        visible("Drop · 87.5 lb × 6 · stack")
+        visible("1 set · 6 reps")
+        say("atlas pullover forty kilos times eight")
+        visible("Working · 40 kg × 8 · stack")
+        tap("Finish workout")
+        tap("Home")
+        visible("Atlas pullover · 2 sets")
+    }
 }

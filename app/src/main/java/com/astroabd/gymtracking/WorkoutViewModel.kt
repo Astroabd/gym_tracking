@@ -283,6 +283,23 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         }
     }
 
+    fun confirmAlias(set: SetDraft) {
+        val active = current.value ?: return
+        val heard = active.voiceDraft?.exercise ?: return
+        val target = library.named(set.exercise)
+        // Reuse the library's redirect so aliases also follow future merges.
+        val alias = CustomExercise(heard, target.equipment, "", "", "", false, mergedInto = target.name)
+        if (library.conflict(alias, creating = true) != null) return
+        saveSet(active, set, fromVoice = true, addition = alias)
+    }
+
+    fun confirmVariation(set: SetDraft, variation: CustomExercise) {
+        val active = current.value ?: return
+        if (active.voiceDraft?.exercise != variation.name || set.exercise != variation.name) return
+        if (library.conflict(variation, creating = true) != null) return
+        saveSet(active, set, fromVoice = true, addition = variation)
+    }
+
     fun discardVoice() {
         val active = current.value ?: return
         if (!active.saving) current.value = active.copy(voiceDraft = null, error = null)
@@ -290,11 +307,12 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
 
     private fun saveSet(
         before: Session, draft: SetDraft, fromVoice: Boolean, checkHistory: Boolean = false,
-        planned: CompletedSet? = null,
+        planned: CompletedSet? = null, addition: CustomExercise? = null,
     ) {
         if (before.saving || before.needsLoad || before.workout.finishedAt != null) return
         val exercise = draft.exercise
-        val load = loads.forExercise(exercise)
+        val load = if (addition != null && addition.mergedInto == null) loads.forExercise(addition.asExercise())
+            else loads.forExercise(exercise)
         val unit = draft.unit ?: load.unit
         val values = validatedSet(draft.weight, draft.reps)
         if (values == null) {
@@ -302,7 +320,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
             return
         }
         // Keep the original exercise list until the exercise and its first set commit together.
-        val retry = if (fromVoice) before.copy(voiceDraft = draft) else before
+        val retry = if (fromVoice && addition == null) before.copy(voiceDraft = draft) else before
         withStorage(before, "Set not saved. Try again.", retry) {
             if (checkHistory) {
                 val unusual = try {
@@ -319,7 +337,14 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
                 workout.id, active.position, values.weight, values.reps,
                 unit = unit, type = draft.type, convention = planned?.convention ?: load.convention,
             )
-            val results = log.record(workout, active.occurrences, set)
+            val results = if (addition == null) log.record(workout, active.occurrences, set) else {
+                val (saved, rows) = database.withTransaction {
+                    log.createExercise(addition)
+                    log.record(workout, active.occurrences, set) to log.customExercises()
+                }
+                library = ExerciseIndex(rows)
+                saved
+            }
             active.copy(workout = workout, continuedAt = null, sets = results, voiceDraft = null, error = null)
                 .changedFrom(before)
         }
