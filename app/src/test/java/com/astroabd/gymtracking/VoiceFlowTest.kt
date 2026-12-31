@@ -90,8 +90,7 @@ class VoiceFlowTest {
         ui.runOnIdle { mic.triggerOnResults(recognition(words)) }
     }
 
-    private fun listen(): ShadowSpeechRecognizer {
-        val mic = requestVoice()
+    private fun listen(mic: ShadowSpeechRecognizer = requestVoice()): ShadowSpeechRecognizer {
         ui.runOnIdle {
             mic.triggerSupportResult(
                 RecognitionSupport.Builder().addInstalledOnDeviceLanguage("en-US").build(),
@@ -468,13 +467,7 @@ class VoiceFlowTest {
             visible("Seat 4")
             tap("Speak a set")
             visible("Checking offline English…")
-            val mic = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
-            ui.runOnIdle {
-                mic.triggerSupportResult(RecognitionSupport.Builder().addInstalledOnDeviceLanguage("en-US").build())
-                shadowOf(android.os.Looper.getMainLooper()).idle()
-                mic.triggerOnReadyForSpeech(Bundle())
-            }
-            visible("Listening…")
+            val mic = listen(shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()))
             ui.runOnIdle { mic.triggerOnResults(recognition("blue row 45 by 7")) }
             visible("Working · 45 kg × 7 · stack")
             ui.onAllNodesWithText("North row").assertCountEquals(1)
@@ -514,5 +507,27 @@ class VoiceFlowTest {
         tap("Finish workout")
         tap("Home")
         visible("Bench press · 2 sets")
+    }
+
+    @Test
+    fun competingCustomAliasesRequireReviewAndCannotSwallowTheWeight() {
+        tap("Start workout")
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("North chest press")
+        tap("Create exercise")
+        tap("Barbell")
+        ui.onNodeWithText("Aliases").performTextReplacement("bench twenty, warm up bench, bench 80")
+        tap("Create and add")
+        visible("Weight (kg)")
+        say("bench twenty five by eight")
+        visible("Review voice set")
+        tap("Discard")
+        say("warm up bench 40 by 8")
+        visible("Review voice set")
+        tap("Discard")
+        say("bench 80 for 10")
+        visible("Working · 80 kg × 10")
+        visible("Bench press")
+        visible("1 set · 10 reps")
     }
 }

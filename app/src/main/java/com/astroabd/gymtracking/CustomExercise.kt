@@ -40,10 +40,19 @@ class ExerciseIndex(rows: List<CustomExercise>) {
     fun similar(name: String): List<Exercise> {
         val key = searchKey(name)
         if (key.length < 3) return emptyList()
-        return items.filter { item ->
+        val words = key.split(" ").toSet()
+        val matches = items.filter { item ->
             item.name != name && item.keys.any { candidate ->
                 candidate.length >= 3 && (candidate.startsWith(key) || key.startsWith(candidate) ||
-                    key.split(" ").intersect(candidate.split(" ").toSet()).size >= 2)
+                    words.intersect(candidate.split(" ").toSet()).size >= 2)
+            }
+        }
+        // Prefer complete prefixes with the smallest difference before shared words alone.
+        return matches.sortedBy { item ->
+            item.keys.minOf { candidate ->
+                if (candidate.length >= 3 && (candidate.startsWith(key) || key.startsWith(candidate))) {
+                    kotlin.math.abs(candidate.length - key.length)
+                } else Int.MAX_VALUE
             }
         }
     }

@@ -884,4 +884,19 @@ class WorkoutFlowTest {
             waitFor("Bench press · 2 sets")
         }
     }
+
+    @Test
+    fun similarExercisesShowTheClosestCustomVariationBeforeGenericMatches() {
+        tap("Start workout")
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("North chest press")
+        tap("Create exercise")
+        tap("Barbell")
+        tap("Create and add")
+        waitFor("North chest press")
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("North chest press II")
+        tap("Create exercise")
+        waitFor("Use North chest press · Barbell")
+    }
 }

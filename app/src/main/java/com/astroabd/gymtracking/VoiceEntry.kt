@@ -73,7 +73,8 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
         }) { words, score ->
             cancel()
             val selected = active.selected
-            val set = words.firstOrNull()?.let { parseSet(it, selected, model.library) }
+            val readings = words.firstOrNull()?.let { parseSets(it, selected, model.library) }.orEmpty()
+            val set = readings.firstOrNull()
             val clear = !prefs.getBoolean("review", false) &&
                 (score == null || score < 0f || score >= 0.7f) && words.distinct().size == 1
             when {
@@ -85,7 +86,10 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
                 } else {
                     "Name one exercise, weight in kilos and reps. Try “Bench press, eighty kilos for ten.”"
                 }
-                else -> model.receiveSpeech(active, set, prefs.getBoolean("review", false) || set.needsReview(words.drop(1), score, selected, model.library))
+                else -> model.receiveSpeech(
+                    active, set, prefs.getBoolean("review", false) || readings.size > 1 ||
+                        set.needsReview(words.drop(1), score, selected, model.library),
+                )
             }
         }
         stop = speech::close

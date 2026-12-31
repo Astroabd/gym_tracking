@@ -44,9 +44,13 @@ fun ExerciseLibrary(model: WorkoutViewModel, close: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val index = model.library
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    if (editing != null) {
-        ExerciseEditor(model, index.custom.firstOrNull { it.name == editing }, query,
-            back = { editing = null }, close = close)
+    var creating by rememberSaveable { mutableStateOf(false) }
+    val existing = index.custom.firstOrNull { it.name == editing }
+    if (creating || existing != null) {
+        ExerciseEditor(model, existing, query, back = {
+            editing = null
+            creating = false
+        }, close = close)
         return
     }
     var muscle by rememberSaveable { mutableStateOf<String?>(null) }
@@ -70,7 +74,7 @@ fun ExerciseLibrary(model: WorkoutViewModel, close: () -> Unit) {
         FilterMenu("Equipment", index.items.map { it.equipment }, equipment) { equipment = it }
         FilterChip(starred, { starred = !starred }, label = { Text("Favorites") })
     }
-    TextButton(onClick = { editing = "" }) { Text("Create exercise") }
+    TextButton(onClick = { creating = true }) { Text("Create exercise") }
     if (query.isNotBlank() || muscle != null || equipment != null || starred) {
         TextButton(onClick = { query = ""; muscle = null; equipment = null; starred = false }) { Text("Clear filters") }
     }

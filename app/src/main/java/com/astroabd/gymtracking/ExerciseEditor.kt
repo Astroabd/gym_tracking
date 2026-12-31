@@ -92,8 +92,8 @@ private fun MergeExercise(model: WorkoutViewModel, source: CustomExercise, back:
     val target = selected?.let { model.library.named(it) }
     val similar = remember(model.library, source) { model.library.similar(source.name) }
     val matches = remember(model.library, query) {
-        model.library.items.filter { it.name != source.name && it.matches(query) }
-            .sortedByDescending { it in similar }
+        (similar + model.library.items).distinctBy { it.name }
+            .filter { it.name != source.name && it.matches(query) }
     }
     BackHandler { if (!saving) back() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {

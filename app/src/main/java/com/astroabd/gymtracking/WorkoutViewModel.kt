@@ -79,15 +79,11 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         val active = current.value ?: return
         if (active.saving || active.needsLoad || active.workout.finishedAt != null) return
         if (library.conflict(draft, creating) != null || draft.equipment.isEmpty()) return
-        val updated = if (creating) active.copy(
-            exercises = active.exercises + draft.name, selection = null, error = null,
-        ).changedFrom(active) else active.copy(error = null)
+        val next = if (creating) active.withExercise(draft.name) else active.copy(error = null)
         withStorage(active, "Exercise not saved. Try again.") {
-            val continuing = creating && active.sets.isNotEmpty()
-            val next = if (continuing) updated.copy(workout = active.markTrainingAction(), continuedAt = null) else updated
             val rows = database.withTransaction {
                 if (creating) log.createExercise(draft) else log.updateExercise(draft)
-                if (continuing) log.saveWorkout(next.workout, next.occurrences)
+                if (creating && active.sets.isNotEmpty()) log.saveWorkout(next.workout, next.occurrences)
                 log.customExercises()
             }
             library = ExerciseIndex(rows)
@@ -234,16 +230,20 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
     fun addExercise(name: String) {
         val active = current.value ?: return
         if (active.needsLoad || active.saving || active.workout.finishedAt != null) return
-        val changed = active.copy(exercises = active.exercises + name, selection = null, error = null).changedFrom(active)
+        val next = active.withExercise(name)
         if (active.sets.isEmpty()) {
-            current.value = changed
+            current.value = next
         } else {
             withStorage(active, "Exercise not saved. Try again.") {
-                val workout = active.markTrainingAction()
-                log.saveWorkout(workout, changed.occurrences)
-                changed.copy(workout = workout, continuedAt = null)
+                log.saveWorkout(next.workout, next.occurrences)
+                next
             }
         }
+    }
+
+    private fun Session.withExercise(name: String): Session {
+        val next = copy(exercises = exercises + name, selection = null, error = null).changedFrom(this)
+        return if (sets.isEmpty()) next else next.copy(workout = markTrainingAction(), continuedAt = null)
     }
 
     private fun Session.markTrainingAction(): Workout {
