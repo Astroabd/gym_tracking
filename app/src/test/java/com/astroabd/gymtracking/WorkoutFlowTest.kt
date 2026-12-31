@@ -739,4 +739,19 @@ class WorkoutFlowTest {
         ui.onNodeWithText("Weight (kg)").performTextReplacement("55")
         ui.onNodeWithContentDescription("Machine · 55 kg · still").assertIsDisplayed()
     }
+
+    @Test
+    fun plateMachineDrawingUsesPerSideLoadForEitherConvention() {
+        tap("Start workout")
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("plate loaded chest")
+        tap("Plate-loaded chest press")
+        ui.onNodeWithText("Weight (kg)").performTextReplacement("60")
+        ui.onNodeWithContentDescription("Plate machine · 30 kg per side", substring = true).assertExists()
+        tap("Load settings")
+        tap("Per side")
+        tap("Done")
+        ui.onNodeWithText("Weight (kg)").performTextReplacement("45")
+        ui.onNodeWithContentDescription("Plate machine · 45 kg per side", substring = true).assertExists()
+    }
 }

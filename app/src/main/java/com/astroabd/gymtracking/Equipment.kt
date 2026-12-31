@@ -21,7 +21,9 @@ private fun BigDecimal.label() = stripTrailingZeros().toPlainString()
 private data class Setup(val label: String, val plates: Int = 0, val choices: List<BigDecimal> = emptyList())
 
 private fun setup(load: Load, bar: BigDecimal, total: BigDecimal): Setup {
-    val step = load.increment.toBigDecimal()
+    val plates = if (load.unit == "kg") listOf("20", "15", "10", "5", "2.5", "1.25")
+        else listOf("45", "25", "10", "5", "2.5")
+    val step = plates.minOf { it.toBigDecimal() } * BigDecimal(2)
     val extra = total - bar
     if (extra.signum() < 0) return Setup("Below bar weight", choices = listOf(bar))
     if (extra.signum() == 0) return Setup("Bar only · ${bar.label()} ${load.unit}")
@@ -33,8 +35,6 @@ private fun setup(load: Load, bar: BigDecimal, total: BigDecimal): Setup {
 
     val side = extra.divide(BigDecimal(2))
     var rest = side
-    val plates = if (load.unit == "kg") listOf("20", "15", "10", "5", "2.5", "1.25")
-        else listOf("45", "25", "10", "5", "2.5")
     val parts = mutableListOf<String>()
     var count = 0
     for (plate in plates) {
@@ -58,10 +58,13 @@ fun Equipment(load: Load, bar: BigDecimal, weight: String, choose: (String) -> U
     }
     val simple = LocalAppearance.current.simple
     val tint = MaterialTheme.colorScheme.primary
-    val amount = value.toFloat().coerceIn(0f, 1000f)
+    val plateMachine = load.equipment == "Plate machine"
+    val depicted = if (load.convention == Convention.MachineTotal) value.divide(BigDecimal(2)) else value
+    val amount = depicted.toFloat().coerceIn(0f, 1000f)
     val loadFraction = amount / (amount + if (load.equipment == "Dumbbell") 22f else 70f)
     val level = if (simple) null else animateFloatAsState(loadFraction, tween(180), label = "Load")
-    val description = "${load.equipment} · ${value.label()} ${load.unit}" + if (simple) " · still" else ""
+    val description = "${load.equipment} · ${depicted.label()} ${load.unit}" +
+        (if (plateMachine) " per side" else "") + (if (simple) " · still" else "")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(112.dp, 60.dp).semantics { contentDescription = description }) {
             val fraction = level?.value ?: loadFraction
@@ -73,12 +76,14 @@ fun Equipment(load: Load, bar: BigDecimal, weight: String, choose: (String) -> U
                 "Barbell", "Smith", "Dumbbell" -> drawFreeWeight(
                     load.equipment == "Dumbbell", fraction, steel, tint, setup?.plates,
                 )
+                "Plate machine" -> drawLever(fraction, steel, tint)
                 else -> drawStack(fraction, steel, tint)
             }
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(setup?.label ?: load.equipment, style = MaterialTheme.typography.bodyMedium)
+            val fallback = if (plateMachine) "${depicted.label()} ${load.unit} per side" else load.equipment
+            Text(setup?.label ?: fallback, style = MaterialTheme.typography.bodyMedium)
             if (setup != null && setup.choices.isNotEmpty()) {
                 setup.choices.forEachIndexed { index, total ->
                     TextButton({ choose(total.label()) }) {
@@ -118,4 +123,16 @@ private fun DrawScope.drawStack(fraction: Float, steel: Brush, tint: Color) {
         drawRoundRect(if (raised) SolidColor(tint) else steel, Offset(center.x - 26.dp.toPx(), y),
             Size(52.dp.toPx(), 4.dp.toPx()), CornerRadius(2.dp.toPx()))
     }
+}
+
+private fun DrawScope.drawLever(fraction: Float, steel: Brush, tint: Color) {
+    val pivot = Offset(size.width * .2f, size.height * .76f)
+    val hub = Offset(size.width * .69f, size.height * (.67f - fraction * .4f))
+    val base = Offset(size.width * .86f, pivot.y)
+    drawLine(steel, pivot, base, 5.dp.toPx(), StrokeCap.Round)
+    drawLine(steel, pivot, hub, 6.dp.toPx(), StrokeCap.Round)
+    drawCircle(tint, 5.dp.toPx(), pivot)
+    drawCircle(steel, (11 + fraction * 10).dp.toPx(), hub)
+    drawCircle(Color(0xFF11213B), (8 + fraction * 10).dp.toPx(), hub)
+    drawCircle(tint, 4.dp.toPx(), hub)
 }
