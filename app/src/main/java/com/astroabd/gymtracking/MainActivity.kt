@@ -54,6 +54,11 @@ private fun WorkoutScreen(model: WorkoutViewModel, save: (Appearance) -> Unit) {
         if (active == null && !settings) Brand { settings = true }
         when {
             settings -> AppearanceSettings({ settings = false }, save)
+            model.libraryError -> {
+                Text("Could not open the exercise library.")
+                Button(model::loadLibrary) { Text("Retry") }
+            }
+            !model.libraryReady -> CircularProgressIndicator()
             active == null -> Home(model)
             active.needsLoad -> {
                 BackHandler { model.home() }

@@ -43,6 +43,9 @@ fun WorkoutCards(
                     style = MaterialTheme.typography.labelLarge)
             }
             if (open) {
+                model.library.custom.firstOrNull { it.name == name }?.instructions?.takeIf(String::isNotBlank)?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                }
                 val load = model.loads.forExercise(name)
                 entries.SaveableStateProvider("$index:$name:$load") { SetEntry(active, load, model, sets) }
             } else sets.lastOrNull()?.let { Result(it, model) }

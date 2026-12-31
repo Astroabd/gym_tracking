@@ -11,9 +11,9 @@ fun validatedSet(weight: String, reps: String): SetValues? {
     return SetValues(kg, count)
 }
 
-fun SetDraft.needsReview(alternatives: List<String>, confidence: Float?, selected: String?): Boolean =
+fun SetDraft.needsReview(alternatives: List<String>, confidence: Float?, selected: String?, index: ExerciseIndex): Boolean =
     (confidence != null && confidence >= 0f && confidence < 0.7f) ||
-        alternatives.any { parseSet(it, selected) != this }
+        alternatives.any { parseSets(it, selected, index).singleOrNull() != this }
 
 private val numbers = ("zero one two three four five six seven eight nine ten eleven twelve thirteen " +
     "fourteen fifteen sixteen seventeen eighteen nineteen").split(" ")
@@ -53,28 +53,34 @@ private fun weight(text: String): String? {
     return "$integer.${fraction.joinToString("")}"
 }
 
-private val exerciseNames = catalog.flatMap { exercise -> exercise.keys.map { it to exercise.name } }
-    .sortedByDescending { it.first.length }
-
 private val singleSet = Regex("""(.+?) *(kg|kilos?|kilograms?|lbs?|pounds?)?\s*(?:for|by|times|(?<![a-z])x(?![a-z])|×)\s*(.+?)(?: reps?)?""")
 
 fun spokenCount(words: String) = whole(words)?.takeIf { it > 0 }
 
-fun parseSet(text: String, selected: String?): SetDraft? {
+fun parseSets(text: String, selected: String?, index: ExerciseIndex): Set<SetDraft> = buildSet {
     val raw = text.lowercase().trim().trimEnd('.', '!', '?')
         .replace(Regex("""(?<=[a-z])-(?=[a-z])"""), " ")
         .replace(Regex(""",(?=\s|$)"""), " ")
         .replace(Regex("""\s+"""), " ")
         .normalizeAliases()
-    val type = when {
-        raw.startsWith("warm up ") -> "Warm-up"
-        raw.startsWith("drop set ") -> "Drop"
-        else -> "Working"
+    // A name can include a command or the first word of the weight. Keep every complete reading.
+    fun candidates(input: String, type: String) {
+        for ((key, name) in index.spoken) {
+            if (input.startsWith("$key ")) {
+                parseValues(input.drop(key.length + 1), name, type)?.let { add(it) }
+            }
+        }
+        if (selected != null) parseValues(input, selected, type)?.let { add(it) }
     }
-    val input = raw.removePrefix("warm up ").removePrefix("drop set ").removePrefix("working set ")
-    val named = exerciseNames.firstOrNull { input.startsWith("${it.first} ") }
-    val exercise = named?.second ?: selected ?: return null
-    val numbers = named?.let { input.drop(it.first.length + 1) } ?: input
+    when {
+        raw.startsWith("warm up ") -> candidates(raw.removePrefix("warm up "), "Warm-up")
+        raw.startsWith("drop set ") -> candidates(raw.removePrefix("drop set "), "Drop")
+        raw.startsWith("working set ") -> candidates(raw.removePrefix("working set "), "Working")
+    }
+    candidates(raw, "Working")
+}
+
+private fun parseValues(numbers: String, exercise: String, type: String): SetDraft? {
     val match = singleSet.matchEntire(numbers) ?: return null
     val kg = weight(match.groupValues[1]) ?: return null
     val unit = when (match.groupValues[2].firstOrNull()) {

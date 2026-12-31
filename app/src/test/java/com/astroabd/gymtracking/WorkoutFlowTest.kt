@@ -3,6 +3,7 @@ package com.astroabd.gymtracking
 import android.provider.Settings
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -792,5 +793,110 @@ class WorkoutFlowTest {
         ui.onNodeWithText("Bench press").performScrollTo()
         ui.onNodeWithText("Speak a set").assertIsDisplayed()
         ui.onNodeWithText("Set 8").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun declinedMergeKeepsBothHistoriesAndConfirmedMergeMovesEachSetOnce() {
+        fun find(text: String) {
+            ui.onNodeWithText("Search exercises").performTextReplacement(text)
+        }
+        fun create(name: String, alias: String, kg: String) {
+            tap("Start workout")
+            tap("Add exercise")
+            find(name)
+            tap("Create exercise")
+            if (kg == "55") waitFor("Similar exercises")
+            tap("Machine")
+            ui.onNodeWithText("Aliases").performTextReplacement(alias)
+            tap("Create and add")
+            waitFor("Weight (kg)")
+            waitFor(name)
+            log(kg, "10")
+            waitFor("Working · $kg kg × 10 · stack")
+            tap("Finish workout")
+            tap("Home")
+        }
+        create("North pullover", "navy pull", "50")
+        create("North pullover II", "silver pull", "55")
+        tap("Start workout")
+        tap("Add exercise")
+        fun merge() {
+            find("silver pull")
+            waitFor("North pullover II")
+            ui.onNodeWithContentDescription("Edit North pullover II").performClick()
+            tap("Merge into another exercise")
+            tap("North pullover")
+        }
+        merge()
+        tap("Keep separate")
+        waitFor("Previous · 55 kg × 10 · stack")
+        ui.onNodeWithText("Previous · 50 kg × 10 · stack").assertDoesNotExist()
+        find("navy pull")
+        waitFor("Previous · 50 kg × 10 · stack")
+        ui.onNodeWithText("Previous · 55 kg × 10 · stack").assertDoesNotExist()
+        merge()
+        tap("Confirm merge")
+        waitFor("Search exercises")
+        waitFor("Previous · 50 kg × 10 · stack")
+        ui.activityRule.scenario.close()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor("Start workout")
+            ui.onAllNodesWithText("North pullover · 1 set").assertCountEquals(2)
+            tap("Start workout")
+            tap("Add exercise")
+            for (query in listOf("navy pull", "silver pull", "North pullover II")) {
+                find(query)
+                waitFor("North pullover")
+                ui.onNodeWithContentDescription("Edit North pullover II").assertDoesNotExist()
+                ui.onAllNodesWithText("Previous · 50 kg × 10 · stack").assertCountEquals(1)
+                ui.onAllNodesWithText("Previous · 55 kg × 10 · stack").assertCountEquals(1)
+            }
+        }
+    }
+
+    @Test
+    fun versionThreeWorkoutSurvivesInstallingTheCustomLibrary() {
+        startBench()
+        log("82.5", "8")
+        result("82.5 kg × 8")
+        val file = ui.activity.getDatabasePath("training.db")
+        ui.activityRule.scenario.close()
+        // Only this Robolectric test's private database. V4 adds exactly one new table.
+        android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, 0).use { db ->
+            db.execSQL("DROP TABLE CustomExercise")
+            db.execSQL("UPDATE room_master_table SET identity_hash='846fbf62e61685375e38dda8f47d8372' WHERE id=42")
+            db.version = 3
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tap("Resume workout")
+            result("82.5 kg × 8")
+            tap("Add exercise")
+            tap("Create exercise")
+            ui.onNodeWithText("Exercise name").performTextReplacement("Hotel pulldown")
+            tap("Cable")
+            tap("Create and add")
+            waitFor("Hotel pulldown")
+            waitFor("Weight (kg)")
+            log("35", "9")
+            waitFor("Working · 35 kg × 9 · stack")
+            tap("Finish workout")
+            tap("Home")
+            waitFor("Bench press · 2 sets")
+        }
+    }
+
+    @Test
+    fun similarExercisesShowTheClosestCustomVariationBeforeGenericMatches() {
+        tap("Start workout")
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("North chest press")
+        tap("Create exercise")
+        tap("Barbell")
+        tap("Create and add")
+        waitFor("North chest press")
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("North chest press II")
+        tap("Create exercise")
+        waitFor("Use North chest press · Barbell")
     }
 }

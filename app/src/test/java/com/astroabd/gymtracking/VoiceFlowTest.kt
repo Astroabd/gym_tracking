@@ -90,8 +90,7 @@ class VoiceFlowTest {
         ui.runOnIdle { mic.triggerOnResults(recognition(words)) }
     }
 
-    private fun listen(): ShadowSpeechRecognizer {
-        val mic = requestVoice()
+    private fun listen(mic: ShadowSpeechRecognizer = requestVoice()): ShadowSpeechRecognizer {
         ui.runOnIdle {
             mic.triggerSupportResult(
                 RecognitionSupport.Builder().addInstalledOnDeviceLanguage("en-US").build(),
@@ -426,5 +425,109 @@ class VoiceFlowTest {
         tap("Apply change")
         visible("Working · 80 kg × 6")
         visible("Working · 100 kg × 7")
+    }
+
+    @Test
+    fun customExerciseLogsInPlaceThenAcceptsDetailsAndVoiceAliasAfterReopening() {
+        tap("Start workout")
+        tap("Add exercise")
+        tap("Bench press")
+        logByTouch()
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("North row")
+        tap("Create exercise")
+        tap("Machine")
+        tap("Create and add")
+        visible("Weight (kg)")
+        visible("North row")
+        ui.onNodeWithText("Weight (kg)").performTextReplacement("42")
+        ui.onNodeWithText("Reps").performTextReplacement("8")
+        tap("Log set")
+        visible("Working · 42 kg × 8 · stack")
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("North row")
+        ui.onNodeWithContentDescription("Edit North row").performClick()
+        ui.onNodeWithText("Aliases").performTextReplacement("blue row")
+        ui.onNodeWithText("Primary muscle").performTextReplacement("Back")
+        ui.onNodeWithText("Instructions").performTextReplacement("Seat 4")
+        tap("Save details")
+        visible("Search exercises")
+        tap("Cancel")
+        tap("Finish workout")
+        visible("Working · 80 kg × 10")
+        ui.activityRule.scenario.close()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { shadowOf(it.application).grantPermissions(Manifest.permission.RECORD_AUDIO) }
+            ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+            tap("Start workout")
+            tap("Add exercise")
+            ui.onNodeWithText("Search exercises").performTextReplacement("blue row")
+            visible("Previous · 42 kg × 8 · stack")
+            tap("North row")
+            visible("Seat 4")
+            tap("Speak a set")
+            visible("Checking offline English…")
+            val mic = listen(shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()))
+            ui.runOnIdle { mic.triggerOnResults(recognition("blue row 45 by 7")) }
+            visible("Working · 45 kg × 7 · stack")
+            ui.onAllNodesWithText("North row").assertCountEquals(1)
+        }
+    }
+
+    @Test
+    fun mergeDuringWorkoutKeepsUndoAndTheOldVoiceNameOnTheSameExercise() {
+        tap("Start workout")
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("Studio press")
+        tap("Create exercise")
+        tap("Barbell")
+        ui.onNodeWithText("Aliases").performTextReplacement("bench")
+        visible("That name or alias already belongs to Bench press.")
+        ui.onNodeWithText("Create and add").assertIsNotEnabled()
+        ui.onNodeWithText("Aliases").performTextReplacement("morning press")
+        tap("Create and add")
+        visible("Weight (kg)")
+        logByTouch()
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("morning press")
+        ui.onNodeWithContentDescription("Edit Studio press").performClick()
+        tap("Merge into another exercise")
+        tap("Bench press")
+        tap("Confirm merge")
+        visible("Search exercises")
+        tap("Cancel")
+        visible("Bench press")
+        tap("Undo")
+        ui.waitUntil(5000) { ui.onAllNodesWithText("Working · 80 kg × 10").fetchSemanticsNodes().isEmpty() }
+        tap("Redo")
+        visible("Working · 80 kg × 10")
+        say("morning press 85 by 8")
+        visible("Working · 85 kg × 8")
+        ui.onAllNodesWithText("Bench press").assertCountEquals(1)
+        tap("Finish workout")
+        tap("Home")
+        visible("Bench press · 2 sets")
+    }
+
+    @Test
+    fun competingCustomAliasesRequireReviewAndCannotSwallowTheWeight() {
+        tap("Start workout")
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("North chest press")
+        tap("Create exercise")
+        tap("Barbell")
+        ui.onNodeWithText("Aliases").performTextReplacement("bench twenty, warm up bench, bench 80")
+        tap("Create and add")
+        visible("Weight (kg)")
+        say("bench twenty five by eight")
+        visible("Review voice set")
+        tap("Discard")
+        say("warm up bench 40 by 8")
+        visible("Review voice set")
+        tap("Discard")
+        say("bench 80 for 10")
+        visible("Working · 80 kg × 10")
+        visible("Bench press")
+        visible("1 set · 10 reps")
     }
 }

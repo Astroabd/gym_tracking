@@ -38,15 +38,28 @@ fun ExerciseLibrary(model: WorkoutViewModel, close: () -> Unit) {
     BackHandler(onBack = close)
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("library", 0) }
-    var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet()).orEmpty()) }
+    var favorites by remember(model.library) {
+        mutableStateOf(prefs.getStringSet("favorites", emptySet()).orEmpty().map(model.library::canonical).toSet())
+    }
     var query by rememberSaveable { mutableStateOf("") }
+    val index = model.library
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var creating by rememberSaveable { mutableStateOf(false) }
+    val existing = index.custom.firstOrNull { it.name == editing }
+    if (creating || existing != null) {
+        ExerciseEditor(model, existing, query, back = {
+            editing = null
+            creating = false
+        }, close = close)
+        return
+    }
     var muscle by rememberSaveable { mutableStateOf<String?>(null) }
     var equipment by rememberSaveable { mutableStateOf<String?>(null) }
     var starred by rememberSaveable { mutableStateOf(false) }
     val history by model.previous.collectAsStateWithLifecycle(initialValue = emptyList())
     val prior = remember(history) { history.groupBy { it.name } }
-    val results = remember(query, muscle, equipment, starred, favorites) {
-        catalog.filter {
+    val results = remember(query, muscle, equipment, starred, favorites, index) {
+        index.items.filter {
             (!starred || it.name in favorites) && (muscle == null || muscle == it.muscle) &&
                 (equipment == null || equipment == it.equipment) && it.matches(query)
         }
@@ -57,10 +70,11 @@ fun ExerciseLibrary(model: WorkoutViewModel, close: () -> Unit) {
     }
     OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Search exercises") }, singleLine = true)
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-        FilterMenu("Muscle", catalog.map { it.muscle }, muscle) { muscle = it }
-        FilterMenu("Equipment", catalog.map { it.equipment }, equipment) { equipment = it }
+        FilterMenu("Muscle", index.items.map { it.muscle }, muscle) { muscle = it }
+        FilterMenu("Equipment", index.items.map { it.equipment }, equipment) { equipment = it }
         FilterChip(starred, { starred = !starred }, label = { Text("Favorites") })
     }
+    TextButton(onClick = { creating = true }) { Text("Create exercise") }
     if (query.isNotBlank() || muscle != null || equipment != null || starred) {
         TextButton(onClick = { query = ""; muscle = null; equipment = null; starred = false }) { Text("Clear filters") }
     }
@@ -83,6 +97,9 @@ fun ExerciseLibrary(model: WorkoutViewModel, close: () -> Unit) {
                                 Text("Previous · ${row.result.measurement()}")
                             }
                         }
+                    }
+                    if (index.custom.any { it.name == name }) {
+                        TextButton({ editing = name }, Modifier.semantics { contentDescription = "Edit $name" }) { Text("Edit") }
                     }
                     IconToggleButton(favorite, {
                         favorites = if (it) favorites + name else favorites - name

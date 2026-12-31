@@ -27,12 +27,12 @@ fun CompletedSet.measurement(): String {
     return value + details + if (both) " · ${(weight.toBigDecimal() * BigDecimal(2)).stripTrailingZeros().toPlainString()} $unit combined" else ""
 }
 
-class LoadPreferences(context: Context) {
+class LoadPreferences(context: Context, private val find: (String) -> Exercise) {
     private val prefs = context.getSharedPreferences("loads", 0)
-    private fun equipment(name: String) = catalog.first { it.name == name }.equipment
+    private fun equipment(name: String) = find(name).equipment
 
     fun forExercise(name: String): Load {
-        val movement = catalog.first { it.name == name }
+        val movement = find(name)
         val equipment = movement.equipment
         val unit = prefs.getString("exercise:$name", null) ?: prefs.getString("equipment:$equipment", "kg")!!
         val convention = when (equipment) {

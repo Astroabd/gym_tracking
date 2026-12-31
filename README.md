@@ -83,3 +83,11 @@ Home → Appearance offers Ice, Violet and Mint. Reduce motion keeps the light s
 For barbell exercises, use **Load settings** to configure bar weight per unit. The defaults are 20 kg and 45 lb. Try 85 kg and check for 20 + 10 + 2.5 on each side. At 83 kg, choose a suggested alternative or log the exact value. Targets below the bar offer only the bar. The standard plate lists assume matching pairs, with total steps of 2.5 kg or 5 lb. Use the numeric breakdown for setup. The drawing is illustrative.
 
 Try fast plus/minus taps on a barbell, dumbbell and machine. Check that the graphic responds, reduced motion stays still and the log action works throughout.
+
+## Custom exercises (#11)
+
+While logging, open **Add exercise**, search for a movement and choose **Create exercise**. Choose the equipment and confirm **Create and add**. If the library suggests a match, either use that exercise or continue creating a distinct variation. Custom entries use the current weight and reps flow and equipment defaults. Name and equipment are fixed after creation. Tap **Edit** beside a custom exercise later to fill in its primary muscle, comma-separated aliases and instructions.
+
+**Merge into another exercise** is available from the custom editor. Choose an existing exercise, then review the destination. **Keep separate** cancels. **Confirm merge** permanently moves the source history and aliases to the destination. The destination keeps its own settings and instructions. Each recorded result retains its unit, load convention and set type. Set undo does not reverse a library merge.
+
+For a phone check, update an existing installation, reopen a prior workout and compare its results. In airplane mode create two similar machine variations with different loads. Cancel a merge, check both histories, then confirm only if they are duplicates. Reopen, search by each name and try an alias aloud. Verify the retained results once each. Automated tests cover the version 3 to 4 Room migration, synthetic speech callbacks, cancellation, confirmation and set undo during an active workout.
