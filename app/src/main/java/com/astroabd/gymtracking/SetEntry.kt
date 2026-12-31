@@ -73,6 +73,11 @@ private fun TargetFields(
     var adjustingReps by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
 
+    Equipment(load, model.loads.bar(load.unit), weight) {
+        typedWeight = it
+        adjustingReps = false
+        focus.clearFocus()
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             weight, { typedWeight = it }, Modifier.weight(1f).onFocusChanged { if (it.isFocused) adjustingReps = false },

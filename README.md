@@ -77,3 +77,9 @@ Tap an exercise name to collapse or expand it. The collapsed card keeps a shortc
 ## Appearance (#9)
 
 Home → Appearance offers Ice, Violet and Mint. Reduce motion keeps the light still. High contrast also replaces translucent surfaces. Check both settings after restarting. On the S25 Ultra, compare normal and enlarged text, confirm repeated taps during motion, scroll long sessions and measure frame overruns against the active display rate, including 120 Hz where available. Host tests cannot establish the phone’s frame rate.
+
+## Equipment (#10)
+
+For barbell exercises, use **Load settings** to configure bar weight per unit. The defaults are 20 kg and 45 lb. Try 85 kg and check for 20 + 10 + 2.5 on each side. At 83 kg, choose a suggested alternative or log the exact value. Targets below the bar offer only the bar. The standard plate lists assume matching pairs, with total steps of 2.5 kg or 5 lb. Use the numeric breakdown for setup. The drawing is illustrative.
+
+Try fast plus/minus taps on a barbell, dumbbell and machine. Check that the graphic responds, reduced motion stays still and the log action works throughout.
