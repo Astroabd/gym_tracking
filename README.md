@@ -67,3 +67,7 @@ Try “warm up bench 40 by 8” then “actually six”, “undo that” and “
 Use **Load settings** to choose an equipment default or a specific exercise override. Paired dumbbell weights are per hand. Machines and cables use the displayed stack. For plate machines, choose total or per side. The selected convention is saved with each result. Changing settings does not convert or relabel history.
 
 Try “bench 135 pounds for eight” with kg selected. Check the original pounds in the summary and the kg default on the next entry. Upgrade a previous install without clearing storage and check older workouts. Room schema 3 treats legacy barbell results as total loads.
+
+## Exercise cards (#8)
+
+Tap an exercise name to collapse or expand it. The collapsed card keeps a shortcut to its last result. The expanded card lists all completed sets. The target below the overview is editable. A dated working set is suggested only for the same variation, unit and convention. Tap **Log set** once to accept. Switch between weight and reps, use plus or minus, swipe the adjustment strip, or enter numbers directly. Switch cards and back to verify each draft. Try large text and one-handed adjustments on the target phone.

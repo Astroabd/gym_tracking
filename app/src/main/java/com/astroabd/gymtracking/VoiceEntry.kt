@@ -72,7 +72,7 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
             message = it
         }) { words, score ->
             cancel()
-            val selected = active.exercises.lastOrNull()
+            val selected = active.selected
             val set = words.firstOrNull()?.let { parseSet(it, selected) }
             val clear = !prefs.getBoolean("review", false) &&
                 (score == null || score < 0f || score >= 0.7f) && words.distinct().size == 1
