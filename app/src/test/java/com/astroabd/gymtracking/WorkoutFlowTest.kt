@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
@@ -15,6 +16,9 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.swipeRight
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -551,5 +555,91 @@ class WorkoutFlowTest {
             waitFor("Working · 25 kg × 7 · per side · 50 kg combined")
             waitFor("Working · 50 kg × 5 · total")
         }
+    }
+
+    @Test
+    fun expandingAnEarlierCardKeepsItInView() {
+        startBench()
+        log("80", "10")
+        result("80 kg × 10")
+        addExercise("Squat")
+        for (reps in 1..16) {
+            log("90", reps.toString())
+            waitFor("Working · 90 kg × $reps")
+        }
+        ui.onNodeWithText("Bench press").performScrollTo().performClick()
+        waitFor("Target · Bench press")
+        ui.onNodeWithText("Bench press").assertIsDisplayed()
+    }
+
+    @Test
+    fun replayStagesTheLastSequenceBeforeSavingEachType() {
+        startBench()
+        log("80", "10")
+        result("80 kg × 10")
+        tap("Finish workout")
+        tap("Home")
+        startBench()
+        log("40", "5")
+        result("40 kg × 5")
+        tap("Working · 40 kg × 5")
+        tap("Warm-up")
+        tap("Save changes")
+        waitFor("Warm-up · 40 kg × 5")
+        tap("Finish workout")
+        tap("Home")
+        startBench()
+        waitFor("Latest workout had no compatible working set")
+        waitFor("Last working · 2026-03-05 · 80 kg × 10")
+        tap("Plan previous sequence")
+        waitFor("Planned 1 of 1 · Warm-up · 40 kg × 5")
+        ui.onNodeWithText("Finish workout").assertDoesNotExist()
+        tap("Log set")
+        waitFor("Warm-up · 40 kg × 5")
+        tap("Finish workout")
+        tap("Home")
+        waitFor("Start workout")
+    }
+
+    @Test
+    fun datedTargetIsEditableAndFollowsItsOwnCard() {
+        startBench()
+        log("80", "10")
+        result("80 kg × 10")
+        log("55", "5")
+        result("55 kg × 5")
+        tap("Working · 55 kg × 5")
+        tap("Drop")
+        tap("Save changes")
+        waitFor("Drop · 55 kg × 5")
+        tap("Finish workout")
+        tap("Home")
+        startBench()
+        waitFor("Last working · 2026-03-05 · 80 kg × 10")
+        ui.onNodeWithText("Working · 80 kg × 10").assertDoesNotExist()
+        tap("Log set")
+        result("80 kg × 10")
+        tap("+")
+        waitFor("82.5")
+        tap("Adjust reps")
+        waitFor("1 rep")
+        ui.onNodeWithText("Swipe to adjust").performTouchInput { swipeRight() }
+        ui.onNodeWithText("Reps").assertTextContains("11")
+        tap("Bench press")
+        ui.onNodeWithText("Log set").assertDoesNotExist()
+        addExercise("Squat")
+        tap("Bench press")
+        waitFor("82.5")
+        waitFor("11")
+        tap("Log set")
+        waitFor("Working · 82.5 kg × 11")
+        waitFor("2 sets · 21 reps")
+        tap("Working · 80 kg × 10")
+        ui.onNodeWithText("Edit reps").performTextReplacement("8")
+        tap("Save changes")
+        waitFor("2 sets · 19 reps")
+        tap("Finish workout")
+        tap("Home")
+        waitFor("Bench press · 2 sets")
     }
 }

@@ -14,7 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,9 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -144,18 +142,24 @@ private fun Home(model: WorkoutViewModel) {
 private fun Workout.dateLabel(): String = DateFormat.getDateTimeInstance().format(Date(startedAt))
 
 @Composable
-private fun ExerciseResults(session: Session, edit: ((CompletedSet) -> Unit)? = null) {
+private fun ExerciseResults(session: Session, model: WorkoutViewModel? = null) {
     val byPosition = session.sets.groupBy { it.exercisePosition }
     session.exercises.forEachIndexed { index, name ->
         val sets = byPosition[index].orEmpty()
         Surface(shape = RoundedCornerShape(20.dp), color = Panel, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                val expanded = model == null || session.position == index
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f).then(if (model == null) Modifier else
+                            Modifier.clickable { model.expand(index) }).padding(vertical = 9.dp))
+                    if (model != null) Text(if (expanded) "−  ${sets.size}" else "+  ${sets.size}", color = Ice)
+                }
                 if (sets.isEmpty() && session.workout.finishedAt != null) Text("No sets logged")
-                sets.forEach { set ->
+                (if (expanded) sets else sets.takeLast(1)).forEach { set ->
                     Text(
                         "${set.type} · ${set.measurement()}",
-                        modifier = if (edit == null) Modifier else Modifier.fillMaxWidth().clickable { edit(set) }.padding(vertical = 8.dp),
+                        modifier = if (model == null) Modifier else Modifier.fillMaxWidth().clickable { model.edit(set) }.padding(vertical = 8.dp),
                         color = Success, style = MaterialTheme.typography.titleMedium,
                     )
                 }
@@ -203,6 +207,7 @@ private fun Summary(session: Session, model: WorkoutViewModel) {
 private fun Logging(active: Session, model: WorkoutViewModel) {
     BackHandler { if (active.voiceDraft != null) model.discardVoice() else model.home() }
     val needsReview = active.sets.isNotEmpty() && isDue(active.workout.reviewAt, model)
+    val entries = rememberSaveableStateHolder()
     var picking by rememberSaveable { mutableStateOf(false) }
     if (picking) {
         ExerciseLibrary(model) { picking = false }
@@ -213,41 +218,56 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
         return
     }
     var configuring by rememberSaveable { mutableStateOf(false) }
-    val exercise = active.exercises.lastOrNull()
+    val exercise = active.selected
     if (configuring && exercise != null) {
         LoadSettings(exercise, model.loads) { configuring = false }
         return
     }
     val scroll = rememberScrollState()
-    LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    LaunchedEffect(active.exercises.size, active.sets.size, active.voiceDraft) {
+        // Changing a card's expansion only changes layout. Keep its current viewport.
+        scroll.scrollTo(scroll.maxValue)
+    }
     Column(
-        Modifier.verticalScroll(scroll).padding(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.verticalScroll(scroll).padding(bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text("Workout", style = MaterialTheme.typography.headlineLarge)
-        ExerciseResults(active, if (active.voiceDraft == null) model::edit else null)
-        if (active.undo.isNotEmpty() || active.redo.isNotEmpty()) {
-            if (active.voiceDraft == null) Row {
-                TextButton({ model.reverse(false) }, enabled = !active.saving && active.undo.isNotEmpty()) { Text("Undo") }
-                TextButton({ model.reverse(true) }, enabled = !active.saving && active.redo.isNotEmpty()) { Text("Redo") }
-            }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Workout", style = MaterialTheme.typography.headlineMedium)
+            Text("${active.sets.size} sets · ${active.sets.sumOf { it.reps.toLong() }} reps", color = Ice)
         }
-        if (exercise != null && active.voiceDraft == null) {
-            val load = model.loads.forExercise(exercise)
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, androidx.compose.ui.Alignment.CenterVertically) {
-                Text(load.convention.label, modifier = Modifier.weight(1f))
-                TextButton({ configuring = true }) { Text("Load settings") }
+        ExerciseResults(active, if (active.voiceDraft == null) model else null)
+        if (active.voiceDraft == null) {
+            val load = exercise?.let(model.loads::forExercise)
+            if (load != null || active.redo.isNotEmpty() || active.undo.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    TextButton({ model.reverse(false) }, enabled = !active.saving && active.undo.isNotEmpty()) { Text("Undo") }
+                    TextButton({ model.reverse(true) }, enabled = !active.saving && active.redo.isNotEmpty()) { Text("Redo") }
+                    if (load != null) {
+                        Spacer(Modifier.weight(1f))
+                        TextButton({ configuring = true }) { Text("Load settings") }
+                    }
+                }
             }
-            key(active.exercises.size, load) { SetEntry(active, load, model::record) }
+            if (load != null) {
+                Text("Target · $exercise" + load.convention.label.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
+                    style = MaterialTheme.typography.labelLarge, color = Ice)
+                entries.SaveableStateProvider("${active.position}:$exercise:$load") { SetEntry(active, load, model) }
+            }
         }
         VoiceEntry(active, model)
         if (active.voiceDraft != null) {
             if (active.sets.isNotEmpty()) ReminderInterval(active, model)
             return@Column
         }
-        OutlinedButton(
-            onClick = { picking = true }, enabled = !active.saving, modifier = Modifier.fillMaxWidth(),
-        ) { Text("Add exercise") }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { picking = true }, enabled = !active.saving, modifier = Modifier.weight(1f),
+            ) { Text("Add exercise") }
+            if (!needsReview && active.sets.isNotEmpty()) {
+                TextButton({ model.finish() }, enabled = !active.saving, modifier = Modifier.weight(1f)) { Text("Finish workout") }
+            }
+        }
         if (needsReview) {
             if (isDue(active.workout.remindAt, model)) {
                 InactivityPrompt(onSnooze = { model.snooze(active.workout) })
@@ -255,41 +275,7 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
             OutlinedButton(onClick = { model.reviewEnd(true) }, enabled = !active.saving) {
                 Text("Review end time")
             }
-        } else if (active.sets.isNotEmpty()) {
-            TextButton(
-                onClick = { model.finish() }, enabled = !active.saving, modifier = Modifier.fillMaxWidth(),
-            ) { Text("Finish workout") }
         }
         if (active.sets.isNotEmpty()) ReminderInterval(active, model)
     }
-}
-
-@Composable
-private fun SetEntry(active: Session, load: Load, onLog: (String, String) -> Unit) {
-    var weight by rememberSaveable { mutableStateOf("") }
-    var reps by rememberSaveable { mutableStateOf("") }
-    val focus = LocalFocusManager.current
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-            weight, { weight = it }, Modifier.weight(1f),
-            label = { Text("Weight (${load.unit})") }, singleLine = true,
-            textStyle = MaterialTheme.typography.headlineMedium,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        )
-        OutlinedTextField(
-            reps, { reps = it }, Modifier.weight(1f),
-            label = { Text("Reps") }, singleLine = true,
-            textStyle = MaterialTheme.typography.headlineMedium,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        )
-    }
-    if (active.change == null) active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    Button(
-        onClick = {
-            focus.clearFocus()
-            onLog(weight, reps)
-        },
-        enabled = !active.saving,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-    ) { Text("Log set", style = MaterialTheme.typography.titleMedium) }
 }

@@ -412,4 +412,19 @@ class VoiceFlowTest {
         visible("Working · 135 lb × 8")
         visible("Working · 65 kg × 10")
     }
+
+    @Test
+    fun voiceCorrectionOnAnEarlierCardAsksBeforeChangingIt() {
+        tap("Start workout")
+        say("bench 80 for 8")
+        visible("Working · 80 kg × 8")
+        say("squat 100 for 7")
+        visible("Working · 100 kg × 7")
+        tap("Bench press")
+        say("actually six")
+        visible("Change Bench press from 8 to 6 reps?")
+        tap("Apply change")
+        visible("Working · 80 kg × 6")
+        visible("Working · 100 kg × 7")
+    }
 }

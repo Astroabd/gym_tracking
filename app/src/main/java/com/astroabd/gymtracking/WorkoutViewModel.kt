@@ -16,6 +16,7 @@ data class WorkoutRows(val exercises: List<String>, val sets: List<CompletedSet>
 
 data class Session(
     val workout: Workout,
+    val selection: Int? = null,
     val change: VoiceChange? = null,
     val editing: CompletedSet? = null,
     val undo: List<WorkoutRows> = emptyList(),
@@ -29,6 +30,8 @@ data class Session(
     val saving: Boolean = false,
     val error: String? = null,
 ) {
+    val position get() = selection ?: exercises.lastIndex
+    val selected get() = exercises.getOrNull(position)
     val rows get() = WorkoutRows(exercises, sets)
     fun changedFrom(before: Session) = copy(undo = before.undo + before.rows, redo = emptyList())
 
@@ -152,10 +155,17 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         if (current.value == null) current.value = Session(Workout(startedAt = now()))
     }
 
+    fun expand(index: Int) {
+        val active = current.value ?: return
+        if (!active.saving) current.value = active.copy(
+            selection = if (index == active.position) -1 else index, error = null,
+        )
+    }
+
     fun addExercise(name: String) {
         val active = current.value ?: return
         if (active.needsLoad || active.saving || active.workout.finishedAt != null) return
-        val changed = active.copy(exercises = active.exercises + name, error = null).changedFrom(active)
+        val changed = active.copy(exercises = active.exercises + name, selection = null, error = null).changedFrom(active)
         if (active.sets.isEmpty()) {
             current.value = changed
         } else {
@@ -181,10 +191,11 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         )
     }
 
-    fun record(weight: String, reps: String) {
+    fun record(weight: String, reps: String, planned: CompletedSet?) {
         val active = current.value ?: return
-        val exercise = active.exercises.lastOrNull() ?: return
-        saveSet(active, SetDraft(exercise, weight, reps), fromVoice = false)
+        val exercise = active.selected ?: return
+        val draft = SetDraft(exercise, weight, reps, planned?.type ?: "Working", planned?.unit)
+        saveSet(active, draft, fromVoice = false, planned = planned)
     }
 
     fun receiveSpeech(before: Session, set: SetDraft, review: Boolean) {
@@ -210,6 +221,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
 
     private fun saveSet(
         before: Session, draft: SetDraft, fromVoice: Boolean, checkHistory: Boolean = false,
+        planned: CompletedSet? = null,
     ) {
         if (before.saving || before.needsLoad || before.workout.finishedAt != null) return
         val exercise = draft.exercise
@@ -231,12 +243,12 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
                 }
                 if (unusual) return@withStorage retry.copy(error = null)
             }
-            val active = if (before.exercises.lastOrNull() == exercise) before
-                else before.copy(exercises = before.exercises + exercise)
+            val active = if (before.selected == exercise) before
+                else before.copy(exercises = before.exercises + exercise, selection = null)
             val workout = active.markTrainingAction()
             val set = CompletedSet(
-                workout.id, active.exercises.lastIndex, values.weight, values.reps,
-                unit = unit, type = draft.type, convention = load.convention,
+                workout.id, active.position, values.weight, values.reps,
+                unit = unit, type = draft.type, convention = planned?.convention ?: load.convention,
             )
             val results = log.record(workout, active.occurrences, set)
             active.copy(workout = workout, continuedAt = null, sets = results, voiceDraft = null, error = null)
@@ -247,7 +259,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
     fun voiceEdit(before: Session, words: String, review: Boolean): Boolean {
         if (current.value !== before || before.saving) return false
         val latest = before.sets.maxByOrNull { it.id }
-        val row = before.sets.lastOrNull { it.exercisePosition == before.exercises.lastIndex }
+        val row = before.sets.lastOrNull { it.exercisePosition == before.position }
         val action = when {
             words == "undo that" && before.undo.isNotEmpty() -> VoiceChange("Undo the last action?")
             words == "redo" && before.redo.isNotEmpty() -> VoiceChange("Redo the last action?", redo = true)
@@ -312,6 +324,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         val target = (if (redo) active.redo else active.undo).lastOrNull() ?: return
         restore(active, active.copy(
             exercises = target.exercises, sets = target.sets,
+            selection = active.selection?.takeIf { it in target.exercises.indices },
             undo = if (redo) active.undo + active.rows else active.undo.dropLast(1),
             redo = if (redo) active.redo.dropLast(1) else active.redo + active.rows,
         ))
