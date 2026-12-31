@@ -72,8 +72,8 @@ class WorkoutFlowTest {
         waitFor(name)
     }
 
-    private fun log(weight: String, reps: String) {
-        ui.onNodeWithText("Weight (kg)").performTextReplacement(weight)
+    private fun log(weight: String, reps: String, field: String = "Weight (kg)") {
+        ui.onNodeWithText(field).performTextReplacement(weight)
         ui.onNodeWithText("Reps").performTextReplacement(reps)
         tap("Log set")
     }
@@ -538,13 +538,14 @@ class WorkoutFlowTest {
         tap("Load settings")
         tap("Per side")
         tap("Done")
-        log("25", "7")
+        log("25", "7", "Per side (kg)")
         waitFor("Working · 25 kg × 7 · per side · 50 kg combined")
         tap("Load settings")
         tap("Total load")
         tap("Done")
-        log("50", "5")
+        log("50", "5", "Total (kg)")
         waitFor("Working · 50 kg × 5 · total")
+        ui.onNodeWithText("Finish workout").assertIsDisplayed()
         tap("Finish workout")
         waitFor("Workout complete")
         ui.activityRule.scenario.close()
@@ -569,7 +570,7 @@ class WorkoutFlowTest {
             waitFor("Working · 90 kg × $reps")
         }
         ui.onNodeWithText("Bench press").performScrollTo().performClick()
-        waitFor("Target · Bench press")
+        waitFor("Weight (kg)")
         ui.onNodeWithText("Bench press").assertIsDisplayed()
     }
 
@@ -620,11 +621,9 @@ class WorkoutFlowTest {
         ui.onNodeWithText("Working · 80 kg × 10").assertDoesNotExist()
         tap("Log set")
         result("80 kg × 10")
-        tap("+")
+        ui.onNodeWithContentDescription("Increase weight").performClick()
         waitFor("82.5")
-        tap("Adjust reps")
-        waitFor("1 rep")
-        ui.onNodeWithText("Swipe to adjust").performTouchInput { swipeRight() }
+        ui.onNodeWithText("Reps").performTouchInput { swipeRight() }
         ui.onNodeWithText("Reps").assertTextContains("11")
         tap("Bench press")
         ui.onNodeWithText("Log set").assertDoesNotExist()
@@ -677,8 +676,7 @@ class WorkoutFlowTest {
         startBench()
         log("85", "8")
         waitFor("Working · 85 kg × 8")
-        tap("Adjust weight")
-        tap("+")
+        ui.onNodeWithContentDescription("Increase weight").performClick()
         waitFor("87.5")
         tap("Log set")
         waitFor("Working · 87.5 kg × 8")
@@ -708,9 +706,9 @@ class WorkoutFlowTest {
         ui.onNodeWithText("17.5 kg").assertDoesNotExist()
         tap("20 kg · nearest")
         waitFor("Bar only · 20 kg")
-        repeat(4) { tap("+") }
+        repeat(4) { ui.onNodeWithContentDescription("Increase weight").performClick() }
         waitFor("5 kg per side · 5")
-        tap("−")
+        ui.onNodeWithContentDescription("Decrease weight").performClick()
         waitFor("3.75 kg per side · 2.5 + 1.25")
         tap("Load settings")
         ui.onNodeWithText("Bar weight (kg)").performTextReplacement("15")
@@ -731,7 +729,7 @@ class WorkoutFlowTest {
         tap("Dumbbell hammer curl")
         ui.onNodeWithText("Weight (kg)").performTextReplacement("25")
         ui.onNodeWithContentDescription("Dumbbell · 25 kg · still").assertIsDisplayed()
-        tap("+")
+        ui.onNodeWithContentDescription("Increase weight").performClick()
         ui.onNodeWithContentDescription("Dumbbell · 26 kg · still").assertIsDisplayed()
         tap("Add exercise")
         ui.onNodeWithText("Search exercises").performTextReplacement("leg extension")
@@ -746,12 +744,53 @@ class WorkoutFlowTest {
         tap("Add exercise")
         ui.onNodeWithText("Search exercises").performTextReplacement("plate loaded chest")
         tap("Plate-loaded chest press")
-        ui.onNodeWithText("Weight (kg)").performTextReplacement("60")
+        ui.onNodeWithText("Total (kg)").performTextReplacement("60")
         ui.onNodeWithContentDescription("Plate machine · 30 kg per side", substring = true).assertExists()
         tap("Load settings")
         tap("Per side")
         tap("Done")
-        ui.onNodeWithText("Weight (kg)").performTextReplacement("45")
+        ui.onNodeWithText("Per side (kg)").performTextReplacement("45")
         ui.onNodeWithContentDescription("Plate machine · 45 kg per side", substring = true).assertExists()
+    }
+
+    @Test
+    fun hybridCardShowsLargeEquipmentWithIndependentWeightAndRepControls() {
+        startBench()
+        val illustration = ui.onNodeWithContentDescription("Barbell · 0 kg", substring = true)
+        val bounds = illustration.fetchSemanticsNode().boundsInRoot
+        assertTrue("Equipment should span most of the workout card", bounds.width >= 290 && bounds.height >= 115)
+        ui.onNodeWithText("Target · Bench press").assertDoesNotExist()
+        ui.onNodeWithText("Weight (kg)").performTextReplacement("80")
+        ui.onNodeWithContentDescription("Increase weight").performClick()
+        ui.onNodeWithContentDescription("Increase reps").performClick()
+        ui.onNodeWithContentDescription("Increase reps").performClick()
+        ui.onNodeWithContentDescription("Decrease reps").performClick()
+        tap("Log set")
+        result("82.5 kg × 1")
+    }
+
+    @Test
+    @Config(qualifiers = "w340dp-h780dp")
+    fun narrowCardsPutRepsBelowTheLoadAndStillSave() {
+        startBench()
+        val load = ui.onNodeWithText("Weight (kg)").fetchSemanticsNode().boundsInRoot
+        val reps = ui.onNodeWithText("Reps").fetchSemanticsNode().boundsInRoot
+        assertTrue(reps.top >= load.bottom)
+        log("102.5", "10")
+        result("102.5 kg × 10")
+    }
+
+    @Test
+    fun fullSetTableHasNumbersAndVoiceRemainsVisibleWhenScrolled() {
+        startBench()
+        for (i in 1..8) {
+            log("85", i.toString())
+            waitFor("Working · 85 kg × $i")
+        }
+        tap("All sets")
+        waitFor("Set 8")
+        ui.onNodeWithText("Bench press").performScrollTo()
+        ui.onNodeWithText("Speak a set").assertIsDisplayed()
+        ui.onNodeWithText("Set 8").performScrollTo().assertIsDisplayed()
     }
 }

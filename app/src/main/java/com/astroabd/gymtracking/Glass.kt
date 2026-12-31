@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -89,37 +90,66 @@ fun AppearanceSettings(close: () -> Unit, save: (Appearance) -> Unit) {
 
 @Composable
 fun Modifier.ambientLight(home: Boolean): Modifier {
-    val appearance = LocalAppearance.current
-    if (appearance.contrast) return background(Color.Black)
-    val phase = if (home && !appearance.simple) {
-        rememberInfiniteTransition(label = "Light").animateFloat(
-            initialValue = 0f, targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(8400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "Orbit",
+    val style = LocalAppearance.current
+    if (style.contrast) return background(Color.Black)
+    val motion = if (home && !style.simple) rememberInfiniteTransition(label = "Light").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(8400), RepeatMode.Reverse), label = "Drift",
+    ) else null
+    return background(Color(0xff030610)).drawWithCache {
+        val w = size.width
+        val h = size.height
+        fun glow(x: Float, y: Float, r: Float, color: Color) =
+            Brush.radialGradient(listOf(color, Color.Transparent), Offset(w * x, h * y), r * w)
+        val top = glow(.92f, .14f, .59f, Color(0x9b3558cc))
+        val pool = glow(.16f, .35f, .62f, Color(0xb70078b7))
+        val violet = glow(.93f, .54f, .63f, Color(0x8e5c40d1))
+        val floor = glow(.5f, 1f, .47f, Color(0x773064ad))
+        val bands = listOf(
+            Ribbon(if (home) 290f else 235f, if (home) -39f else -31f, 1f, style.accent.tint),
+            Ribbon(if (home) 430f else 400f, -27f, .61f, Color(0xffaa83ff)),
+            Ribbon(595f, -20f, .7f, style.accent.tint),
+            Ribbon(843f, 7f, .65f, Color(0xff8c84ff)),
         )
-    } else null
-    // Keep animation in the draw phase. Static brushes and paths are reused across frames.
-    return background(Color.Black).drawWithCache {
-        val width = size.width
-        val radius = width * .92f
-        val blue = Brush.radialGradient(listOf(Color(0xFF145CAC), Color.Transparent), Offset.Zero, radius)
-        val violet = Brush.radialGradient(listOf(Color(0xFF6741D7), Color.Transparent), Offset.Zero, radius * .85f)
-        val reflection = Brush.linearGradient(listOf(Color.Transparent, appearance.accent.tint, Color.Transparent))
         onDrawBehind {
-            val t = phase?.value ?: .35f
-            val strength = if (home) 1f else .51f
-            val left = Offset(width * (-.22f + t * .55f), size.height * .08f)
-            val right = Offset(width * (1.22f - t * .36f), size.height * .37f)
-            withTransform({ translate(left.x, left.y) }) {
-                drawCircle(blue, radius, Offset.Zero, alpha = .85f * strength)
+            drawRect(top)
+            drawRect(pool)
+            drawRect(violet)
+            drawRect(floor)
+            withTransform({ scale(w / 392, h / 852, Offset.Zero) }) {
+                bands.forEach { it.draw(this, (motion?.value ?: .5f) * 24f - 12) }
             }
-            withTransform({ translate(right.x, right.y) }) {
-                drawCircle(violet, radius * .85f, Offset.Zero, alpha = .75f * strength)
-                if (home) repeat(3) { i ->
-                    drawCircle(reflection, width * (.61f + i * .028f), Offset.Zero,
-                        alpha = .21f - i * .05f, style = Stroke(1.dp.toPx()))
-                }
+        }
+    }
+}
+
+private class Ribbon(val y: Float, val angle: Float, val depth: Float, tint: Color) {
+    private val light = Brush.horizontalGradient(listOf(Color(0xff3973ff), tint, Color.White, tint, Color(0xff5353dc)), -260f, 260f)
+    private fun path(t: Float) = Path().apply {
+        moveTo(-470f, -28 - 125*t)
+        cubicTo(-180f, 162*t + 42, -26f, 68 - 86*t, 68f, 8 + 38*t)
+        cubicTo(159f, -52 + 162*t, 272f, 90*t - 91, 470f, 5 + 98*t)
+    }
+    private val lines = listOf(0f, .035f, .09f, .22f, .44f, .72f, .9f, .96f, 1f).map(::path)
+    private val sheet = Path().apply {
+        addPath(lines.first())
+        lineTo(470f, 103f)
+        cubicTo(272f, -1f, 159f, 110f, 68f, 46f)
+        cubicTo(-26f, -18f, -180f, 204f, -470f, -153f)
+        close()
+    }
+    fun draw(scope: androidx.compose.ui.graphics.drawscope.DrawScope, shift: Float) = with(scope) {
+        withTransform({
+            translate(210f, y + shift)
+            rotate(angle, Offset.Zero)
+            scale(1f, depth, Offset.Zero)
+        }) {
+            drawPath(sheet, light, alpha = .115f)
+            for (edge in listOf(lines.first(), lines.last())) {
+                drawPath(edge, light, alpha = .08f, style = Stroke(21f))
+                drawPath(edge, light, alpha = .22f, style = Stroke(6f))
+                drawPath(edge, light, alpha = .86f, style = Stroke(1.25f))
             }
+            lines.forEach { drawPath(it, light, alpha = .16f, style = Stroke(.7f)) }
         }
     }
 }
@@ -127,19 +157,38 @@ fun Modifier.ambientLight(home: Boolean): Modifier {
 @Composable
 fun Modifier.glass(selected: Boolean = false): Modifier {
     val tint = MaterialTheme.colorScheme.primary
-    val shape = RoundedCornerShape(24.dp)
-    if (LocalAppearance.current.contrast) {
-        return background(Color(0xFF080B10), shape).border(1.dp, if (selected) tint else Color.White, shape)
-    }
+    val shape = RoundedCornerShape(27.dp)
+    if (LocalAppearance.current.contrast) return background(Color.Black, shape).border(1.dp, Color.White, shape)
     val rim = Brush.linearGradient(
-        0f to Color.White.copy(.87f), .22f to tint.copy(.24f), .55f to Color.White.copy(.08f),
-        .92f to tint.copy(if (selected) .8f else .33f), 1f to Color.White.copy(.6f),
+        0f to Color.White, .2f to tint.copy(.24f), .48f to Color.White.copy(.65f),
+        .7f to Color(0x509790ff), 1f to Color.White.copy(.7f),
     )
     val body = Brush.linearGradient(
-        listOf(if (selected) tint.copy(.23f) else Color.White.copy(.16f),
-            Color(0xA00C1D34), Color(0x8A152037), Color.White.copy(.08f)),
+        listOf(Color(0x84406683), Color(0x990b1c34), Color(0x85091730), Color(0x9817284e)),
     )
-    return background(body, shape).border(1.dp, rim, shape)
+    val sheen = Brush.linearGradient(listOf(Color.Transparent, tint.copy(if (selected) .13f else .04f),
+        Color.Transparent, Color(0x0ae7f5ff), Color.Transparent))
+    return background(body, shape).background(sheen, shape)
+        .border(3.dp, Color(0x17e3f8ff), shape).border(1.dp, rim, shape)
+}
+
+@Composable
+fun PrimaryAction(title: String, enabled: Boolean, checkmark: Boolean = false, click: () -> Unit) {
+    val tint = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(30.dp)
+    val brush = Brush.linearGradient(listOf(Color(0xffd3ffff), tint, tint, Color(0xff52cffa)))
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(shape).background(brush)
+            .border(1.dp, Color(0xaaffffff), shape)
+            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = click),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (checkmark) Text("✓  ", color = Color(0xff041c2c), fontSize = 21.sp)
+            Text(title, color = Color(0xff041c2c), style = MaterialTheme.typography.titleMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        }
+    }
 }
 
 @Composable
@@ -156,42 +205,5 @@ fun Brand(onSettings: (() -> Unit)?) {
         Text("GYM TRACKER", Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.labelLarge,
             letterSpacing = 2.sp, color = tint)
         if (onSettings != null) TextButton(onSettings) { Text("Appearance") }
-    }
-}
-
-@Composable
-fun PlateEmblem() {
-    val tint = MaterialTheme.colorScheme.primary
-    val stark = LocalAppearance.current.contrast
-    Canvas(Modifier.fillMaxWidth().height(174.dp)) {
-        val r = size.minDimension * .39f
-        val chrome = Brush.linearGradient(
-            listOf(Color.White, tint, Color(0xFF245398), Color(0xFF9B8BFF), Color.White),
-            center - Offset(r, r), center + Offset(r, r),
-        )
-        val depth = Brush.linearGradient(
-            listOf(Color(0xFF254665), Color(0xFF060D26), Color(0xFF433E88)),
-            center - Offset(r, r), center + Offset(r, r),
-        )
-        if (!stark) drawCircle(Brush.radialGradient(listOf(tint.copy(.34f), Color.Transparent), center, r * 2f), r * 2f)
-        withTransform({ rotate(-26f); scale(.82f, 1f) }) {
-            val shifted = center + Offset(r * .17f, 0f)
-            if (!stark) {
-                drawCircle(chrome, r, shifted)
-                drawCircle(depth, r * .98f, shifted)
-                drawCircle(chrome, r, center + Offset(r * .10f, 0f), style = Stroke(r * .045f))
-            }
-            drawCircle(if (stark) SolidColor(Color.Black) else depth, r)
-            val rim = if (stark) SolidColor(Color.White) else chrome
-            for (scale in listOf(.99f, .86f, .43f, .27f)) {
-                drawCircle(rim, r * scale, style = Stroke(if (scale == .86f) r * .06f else r * .025f))
-            }
-            drawCircle(Color.Black, r * .24f)
-            repeat(3) { i ->
-                val d = Offset(.65f * r, .65f * r)
-                drawArc(rim, 120f * i + 12f, 72f, false, center - d, androidx.compose.ui.geometry.Size(d.x * 2, d.y * 2),
-                    style = Stroke(r * .13f, cap = StrokeCap.Round))
-            }
-        }
     }
 }
