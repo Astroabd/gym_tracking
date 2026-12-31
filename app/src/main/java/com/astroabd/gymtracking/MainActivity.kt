@@ -2,6 +2,7 @@ package com.astroabd.gymtracking
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -34,13 +35,17 @@ import java.util.Date
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         val model by viewModels<WorkoutViewModel> {
             viewModelFactory { initializer { WorkoutViewModel(application as WorkoutApplication) } }
         }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Ice)) {
-                Surface(Modifier.fillMaxSize(), color = Color(0xFF04070E)) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = Color(0xFF04070E),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
                     WorkoutScreen(model)
                 }
             }
@@ -58,7 +63,8 @@ private fun WorkoutScreen(model: WorkoutViewModel) {
     val active = session
     val backdrop = Brush.verticalGradient(listOf(Color(0xFF132D49), Color(0xFF090D19), Color.Black))
     Column(
-        Modifier.background(backdrop).safeDrawingPadding().imePadding().padding(horizontal = 20.dp),
+        Modifier.background(backdrop).safeDrawingPadding().imePadding()
+            .wrapContentWidth().widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 20.dp),
     ) {
         Text(
             "GYM TRACKER", color = Ice, letterSpacing = 3.sp, fontWeight = FontWeight.Bold,
@@ -207,6 +213,7 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
         if (active.exercises.isNotEmpty()) {
             key(active.exercises.size) { SetEntry(active, model::record) }
         }
+        VoiceEntry(active, model)
         OutlinedButton(
             onClick = { picking = true }, enabled = !active.saving, modifier = Modifier.fillMaxWidth(),
         ) { Text("Add exercise") }
@@ -230,7 +237,7 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
             title = { Text("Choose exercise") },
             text = {
                 Column {
-                    listOf("Bench press", "Squat", "Deadlift").forEach { name ->
+                    exerciseChoices.forEach { name ->
                         TextButton(onClick = { model.addExercise(name); picking = false }) { Text(name) }
                     }
                 }

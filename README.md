@@ -35,3 +35,16 @@ Home offers **Resume workout** once the first working set has been saved. A remi
 5. On another overdue workout, choose Continue training, log another set and finish. Check that the summary excludes the inactive gap. For example, 25 minutes before the break and 10 minutes after resuming should give 35 minutes. The next recorded training action saves the change.
 
 The reminder is in-app. It does not send a lock-screen notification. Before the first set, an empty draft exists only in memory. An older installation may have several unfinished sessions. The newest appears first. Older sessions have no saved last-action time, so review asks for a duration instead of guessing.
+
+## Verify issue #4 on the Galaxy S25 Ultra
+
+Tap **Speak a set** during a workout. Allow microphone access when prompted. Wait for **Listening…** before speaking. Name one exercise (Bench press, Squat or Deadlift), a weight in kilograms and a rep count. This build requires Android 13 or later for the installed-language check, an on-device recognition service and an installed English model. Touch logging stays available without them.
+
+1. With airplane mode on and Wi-Fi off, start an empty workout. Say “Bench press, eighty kilos for ten.” Check for exactly one 80 kg × 10 working set. Finish and reopen it. Repeat in gym noise and compare results.
+2. Start another session. Try “Squat, eighty-two point five kilograms for eight reps.” Speak a much larger weight next. Review, edit, discard or confirm the result. In Voice settings, enable Always review and verify that a clear set also waits for confirmation.
+3. Try Cancel listening, switching apps, locking the screen, denying or revoking microphone access and waiting past the selected limit. Verify capture stops, late results do not save and touch logging still works.
+4. If testing on a device with no offline English model, check for the fallback message. The app never falls back to cloud speech. No audio files or raw transcripts are saved by the app.
+
+Voice settings persist locally. The default 15-second limit includes the support check. The recognizer can finish earlier. Review is provisional for competing interpretations, confidence below 0.7 when provided, weights outside 1–250 kg, more than 30 reps or a load outside 50–150% of the most recently logged working weight for that exercise. Tune these thresholds after phone trials.
+
+Run `./gradlew testDebugUnitTest --tests "*VoiceFlowTest"` for simulated Android speech callbacks. This exercises the visible workflow, saving and fallback behavior. Actual recognition quality and the system microphone indicator need device testing.

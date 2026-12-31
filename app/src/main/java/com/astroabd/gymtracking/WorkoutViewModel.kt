@@ -166,7 +166,23 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
     }
 
     fun record(weight: String, reps: String) {
-        val active = current.value ?: return
+        saveSet(current.value ?: return, weight, reps)
+    }
+
+    suspend fun isUnusual(set: SpokenSet): Boolean = try {
+        set.unusual(log.recentWeight(set.exercise))
+    } catch (_: SQLiteException) {
+        true
+    }
+
+    fun recordSpoken(before: Session, set: SpokenSet) {
+        if (current.value !== before) return
+        val target = if (before.exercises.lastOrNull() == set.exercise) before
+            else before.copy(exercises = before.exercises + set.exercise)
+        saveSet(target, set.weight, set.reps)
+    }
+
+    private fun saveSet(active: Session, weight: String, reps: String) {
         if (active.saving || active.exercises.isEmpty() || active.workout.finishedAt != null) return
         val kg = weight.trim().replace(',', '.')
         val count = reps.toIntOrNull()
