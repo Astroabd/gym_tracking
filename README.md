@@ -61,3 +61,9 @@ Try “bench 80 for 10”, then “80 by eight” for the selected exercise. Kee
 Tap a result to correct its weight, reps or type, or remove just that set. Undo and redo cover the current open workout. Reopening retains committed results and starts a fresh undo history. Removing the last result returns to an unsaved draft.
 
 Try “warm up bench 40 by 8” then “actually six”, “undo that” and “redo”. Corrections by speech target the latest recorded set. When Always review is enabled or the transcript is uncertain, edit the row by touch. Force-stop after a correction and verify the saved value on the phone.
+
+## Weights (#7)
+
+Use **Load settings** to choose an equipment default or a specific exercise override. Paired dumbbell weights are per hand. Machines and cables use the displayed stack. For plate machines, choose total or per side. The selected convention is saved with each result. Changing settings does not convert or relabel history.
+
+Try “bench 135 pounds for eight” with kg selected. Check the original pounds in the summary and the kg default on the next entry. Upgrade a previous install without clearing storage and check older workouts. Room schema 3 treats legacy barbell results as total loads.

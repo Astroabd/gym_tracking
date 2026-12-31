@@ -395,7 +395,7 @@ class WorkoutFlowTest {
         tap("Flat machine chest press")
         result("65 kg × 5")
         log("40", "9")
-        result("40 kg × 9")
+        waitFor("Working · 40 kg × 9 · stack")
         tap("Finish workout")
         waitFor("Workout complete")
         ui.activityRule.scenario.close()
@@ -408,17 +408,17 @@ class WorkoutFlowTest {
             search("incline machine chest")
             tap("Incline machine chest press")
             log("35", "8")
-            result("35 kg × 8")
+            waitFor("Working · 35 kg × 8 · stack")
             tap("Finish workout")
             tap("Home")
             tap("Start workout")
             tap("Add exercise")
             search("flat press")
-            waitFor("Previous · 40 kg × 9")
-            ui.onNodeWithText("Previous · 35 kg × 8").assertDoesNotExist()
+            waitFor("Previous · 40 kg × 9 · stack")
+            ui.onNodeWithText("Previous · 35 kg × 8 · stack").assertDoesNotExist()
             search("incline machine chest")
-            waitFor("Previous · 35 kg × 8")
-            ui.onNodeWithText("Previous · 40 kg × 9").assertDoesNotExist()
+            waitFor("Previous · 35 kg × 8 · stack")
+            ui.onNodeWithText("Previous · 40 kg × 9 · stack").assertDoesNotExist()
         }
     }
 
@@ -488,6 +488,68 @@ class WorkoutFlowTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             tap("Resume workout")
             result("60 kg × 9")
+        }
+    }
+
+    @Test
+    fun singleDumbbellMovementsDoNotDoubleTheLoad() {
+        tap("Start workout")
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("db scott")
+        tap("Dumbbell Scott curl")
+        log("15", "8")
+        waitFor("Working · 15 kg × 8 · one dumbbell")
+    }
+
+    @Test
+    fun equipmentUnitsAndVariationOverridesKeepOriginalValuesAfterReopening() {
+        tap("Start workout")
+        fun choose(query: String, name: String) {
+            tap("Add exercise")
+            ui.onNodeWithText("Search exercises").performTextReplacement(query)
+            tap(name)
+            waitFor(name)
+        }
+        choose("db bench", "Dumbbell bench press")
+        log("25", "8")
+        waitFor("Working · 25 kg × 8 · each hand · 50 kg combined")
+        tap("Load settings")
+        tap("Dumbbell in lb")
+        tap("Done")
+        waitFor("Weight (lb)")
+        tap("Load settings")
+        tap("This exercise in kg")
+        tap("Done")
+        waitFor("Weight (kg)")
+        choose("db shoulder", "Dumbbell shoulder press")
+        ui.onNodeWithText("Weight (lb)").performTextReplacement("30")
+        ui.onNodeWithText("Reps").performTextReplacement("6")
+        tap("Log set")
+        waitFor("Working · 30 lb × 6 · each hand · 60 lb combined")
+        choose("flat press", "Flat machine chest press")
+        log("35", "9")
+        waitFor("Working · 35 kg × 9 · stack")
+        choose("plate loaded chest", "Plate-loaded chest press")
+        tap("Load settings")
+        tap("Per side")
+        tap("Done")
+        log("25", "7")
+        waitFor("Working · 25 kg × 7 · per side · 50 kg combined")
+        tap("Load settings")
+        tap("Total load")
+        tap("Done")
+        log("50", "5")
+        waitFor("Working · 50 kg × 5 · total")
+        tap("Finish workout")
+        waitFor("Workout complete")
+        ui.activityRule.scenario.close()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tap("Dumbbell bench press · 5 sets")
+            waitFor("Working · 25 kg × 8 · each hand · 50 kg combined")
+            waitFor("Working · 30 lb × 6 · each hand · 60 lb combined")
+            waitFor("Working · 35 kg × 9 · stack")
+            waitFor("Working · 25 kg × 7 · per side · 50 kg combined")
+            waitFor("Working · 50 kg × 5 · total")
         }
     }
 }

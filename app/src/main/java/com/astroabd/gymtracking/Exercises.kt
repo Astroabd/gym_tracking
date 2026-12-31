@@ -8,7 +8,7 @@ fun searchKey(text: String) = text.lowercase().replace(punctuation, " ").trim().
 fun String.normalizeAliases() = replace(oneArm, "single arm").replace("dumbbell", "db").replace("flye", "fly")
 
 // Canonical names double as persisted identities. Add aliases instead of renaming them.
-data class Exercise(val name: String, val muscle: String, val equipment: String, val aliases: List<String> = emptyList()) {
+data class Exercise(val name: String, val muscle: String, val equipment: String, val aliases: List<String> = emptyList(), val singleDumbbell: Boolean = false) {
     val keys = (aliases + name).map(::searchKey)
     fun matches(query: String) = keys.any { key -> searchKey(query).split(" ").all { it in key } }
 }
@@ -49,12 +49,12 @@ val catalog = listOf(
     Exercise("Smith machine cheat shrug", "Back", "Smith"),
     Exercise("Pendlay deficit row", "Back", "Barbell"),
     Exercise("Barbell row", "Back", "Barbell"),
-    Exercise("Single-arm dumbbell row", "Back", "Dumbbell"),
+    Exercise("Single-arm dumbbell row", "Back", "Dumbbell", singleDumbbell = true),
     Exercise("Single-arm cable face pull", "Shoulders", "Cable", listOf("cable one arm face pull")),
     Exercise("High-cable cuffed lateral raise", "Shoulders", "Cable"),
     Exercise("Cable reverse flye", "Shoulders", "Cable"),
     Exercise("Face pull", "Shoulders", "Cable"),
-    Exercise("Meadows incline dumbbell lateral raise", "Shoulders", "Dumbbell"),
+    Exercise("Meadows incline dumbbell lateral raise", "Shoulders", "Dumbbell", singleDumbbell = true),
     Exercise("Dumbbell shoulder press", "Shoulders", "Dumbbell"),
     Exercise("Seated dumbbell shoulder press", "Shoulders", "Dumbbell"),
     Exercise("Dumbbell lateral raise", "Shoulders", "Dumbbell"),
@@ -68,7 +68,7 @@ val catalog = listOf(
     Exercise("Bayesian cable curl", "Biceps", "Cable"),
     Exercise("Bottom-half incline dumbbell curl", "Biceps", "Dumbbell"),
     Exercise("Dumbbell hammer curl", "Biceps", "Dumbbell", listOf("hammer curl")),
-    Exercise("Dumbbell Scott curl", "Biceps", "Dumbbell"),
+    Exercise("Dumbbell Scott curl", "Biceps", "Dumbbell", singleDumbbell = true),
     Exercise("Inverse dumbbell Zottman curl", "Biceps", "Dumbbell"),
     Exercise("Dumbbell curl", "Biceps", "Dumbbell"),
     Exercise("Bottom-half EZ-bar preacher curl", "Biceps", "Barbell"),
@@ -101,7 +101,7 @@ val catalog = listOf(
     Exercise("Barbell Romanian deadlift", "Legs", "Barbell", listOf("barbell rdl", "rdl")),
     Exercise("Dumbbell Romanian deadlift", "Legs", "Dumbbell", listOf("db rdl")),
     Exercise("Dumbbell Bulgarian split squat", "Legs", "Dumbbell"),
-    Exercise("Single-leg dumbbell hip thrust", "Legs", "Dumbbell"),
+    Exercise("Single-leg dumbbell hip thrust", "Legs", "Dumbbell", singleDumbbell = true),
     Exercise("Roman chair leg raise", "Core", "Bodyweight"),
     Exercise("Decline weighted crunch", "Core", "Bodyweight"),
     Exercise("Ab wheel rollout", "Core", "Bodyweight"),

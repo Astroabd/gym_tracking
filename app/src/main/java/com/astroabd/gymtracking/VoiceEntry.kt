@@ -134,7 +134,7 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
         )
     }
     review?.let { set ->
-        ReviewSet(set, !active.saving, model::discardVoice, model::confirmVoice)
+        ReviewSet(set.copy(unit = set.unit ?: model.loads.forExercise(set.exercise).unit), !active.saving, model::discardVoice, model::confirmVoice)
         active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
     message?.let { Text(it, color = MaterialTheme.colorScheme.onSurface) }
@@ -153,7 +153,7 @@ private fun ReviewSet(set: SetDraft, enabled: Boolean, onDiscard: () -> Unit, on
             Text(set.exercise, color = MaterialTheme.colorScheme.primary)
             Text(set.type)
             OutlinedTextField(
-                weight, { weight = it }, singleLine = true, label = { Text("Voice weight (kg)") },
+                weight, { weight = it }, singleLine = true, label = { Text("Voice weight (${set.unit})") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
             OutlinedTextField(
