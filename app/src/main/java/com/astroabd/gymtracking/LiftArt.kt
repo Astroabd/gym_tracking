@@ -20,7 +20,7 @@ import kotlin.math.min
 /** The hybrid prototype uses a 350 by 140 stage. All the parts below share that coordinate system. */
 @Composable
 fun LiftArt(
-    modifier: Modifier, kind: String, load: Float, disks: List<String>?, unit: String,
+    modifier: Modifier, kind: String, load: Float, disks: List<Float>?, unit: String,
     hero: Boolean = false, lift: () -> Float = { 0f },
 ) {
     val style = LocalAppearance.current
@@ -115,23 +115,24 @@ private class Metal(private val tint: Int, private val contrast: Boolean) {
         }
     }
 
-    fun freeWeight(c: Canvas, dumbbell: Boolean, hero: Boolean, load: Float, disks: List<String>?, unit: String) = with(c) {
+    fun freeWeight(c: Canvas, dumbbell: Boolean, hero: Boolean, load: Float, disks: List<Float>?, unit: String) = with(c) {
         ratio = if (hero) .67f else if (dumbbell) .51f else .30f
         val span = if (dumbbell) 44f else 78f
         // An empty input is a preview. An explicit bare bar has zero plates.
         val stack = when {
-            dumbbell -> List(3) { if (load == 0f) "" else load.toBigDecimal().stripTrailingZeros().toPlainString() }
+            dumbbell -> List(3) { load }
             disks != null -> disks
-            else -> listOf("", "")
+            else -> listOf(0f, 0f)
         }
-        val widths = stack.map { if (dumbbell) 14f else if ((it.toFloatOrNull() ?: 20f) >= 15) 13f else 8f }
+        fun kilos(value: Float) = if (value == 0f) 20f else value * if (unit == "kg") 1f else .454f
+        val widths = stack.map { if (dumbbell) 14f else if (kilos(it) >= 15) 13f else 8f }
         val edge = span + widths.sum() + widths.size
         val end = if (dumbbell) edge else maxOf(edge + 25f, 161f)
         val factor = if (dumbbell) (if (hero) 1f else 1.12f) else min(1f, 167f / end)
         scale(factor, factor)
         fun radius(i: Int): Float {
             if (dumbbell) return (if (hero) 51f else 40f + min(load, 35f) * .28f) - if (i == 2) 3 else 0
-            val kg = (stack[i].toFloatOrNull() ?: 20f) * if (unit == "kg") 1f else .454f
+            val kg = kilos(stack[i])
             return when { kg >= 14 -> 52f; kg >= 9 -> 45f; kg >= 4 -> 36f; else -> 27f }
         }
         if (!dumbbell) tube(span, end - span, 8f)
@@ -151,7 +152,8 @@ private class Metal(private val tint: Int, private val contrast: Boolean) {
         x = span
         for (i in stack.indices) {
             x += widths[i] + 1
-            plate(-x, radius(i) * if (hero) 1.12f else 1f, widths[i], stack[i], unit)
+            val label = if (stack[i] == 0f) "" else stack[i].toBigDecimal().stripTrailingZeros().toPlainString()
+            plate(-x, radius(i) * if (hero) 1.12f else 1f, widths[i], label, unit)
         }
         if (!dumbbell) {
             tube(-end, end - edge + 1, 8.5f)

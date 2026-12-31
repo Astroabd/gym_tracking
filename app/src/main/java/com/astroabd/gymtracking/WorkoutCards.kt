@@ -44,7 +44,7 @@ fun WorkoutCards(
             }
             if (open) {
                 val load = model.loads.forExercise(name)
-                entries.SaveableStateProvider("$index:$name:$load") { SetEntry(active, load, model) }
+                entries.SaveableStateProvider("$index:$name:$load") { SetEntry(active, load, model, sets) }
             } else sets.lastOrNull()?.let { Result(it, model) }
         }
     }
@@ -60,7 +60,8 @@ fun WorkoutCards(
 
 @Composable
 private fun Result(set: CompletedSet, model: WorkoutViewModel) {
-    Row(Modifier.background(Color(0x94205260), RoundedCornerShape(14.dp))
+    val color = if (LocalAppearance.current.contrast) Color(0xff103A43) else Color(0x94205260)
+    Row(Modifier.background(color, RoundedCornerShape(14.dp))
         .clickable { model.edit(set) }.padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text("✓  ", color = Color(0xff75ffcf))
@@ -69,13 +70,20 @@ private fun Result(set: CompletedSet, model: WorkoutViewModel) {
 }
 
 @Composable
-fun ResultsStrip(active: Session, model: WorkoutViewModel) {
-    val rows = active.sets.filter { it.exercisePosition == active.position }
+fun ResultsStrip(rows: List<CompletedSet>, model: WorkoutViewModel) {
     if (rows.isEmpty()) return
     var full by rememberSaveable { mutableStateOf(false) }
     if (full) {
         TextButton({ full = false }) { Text("Hide table") }
-        rows.forEach { Result(it, model) }
+        rows.forEachIndexed { index, row ->
+            Row(Modifier.fillMaxWidth().clickable { model.edit(row) }.padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Set ${index + 1}", Modifier.weight(.9f), style = MaterialTheme.typography.labelLarge)
+                Text(row.type, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Text(row.measurement(), Modifier.weight(1.7f), color = MaterialTheme.colorScheme.primary)
+            }
+            HorizontalDivider(color = Color.White.copy(.14f))
+        }
     } else Row(verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState(), reverseScrolling = true),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {

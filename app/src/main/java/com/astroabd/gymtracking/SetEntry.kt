@@ -41,7 +41,7 @@ private fun String.adjust(step: String, direction: Int): String {
 }
 
 @Composable
-fun SetEntry(active: Session, load: Load, model: WorkoutViewModel) {
+fun SetEntry(active: Session, load: Load, model: WorkoutViewModel, sets: List<CompletedSet>) {
     val history by model.previous.collectAsStateWithLifecycle(initialValue = emptyList())
     val rows = remember(history, active.selected) { history.filter { it.name == active.selected } }
     val last = rows.firstOrNull {
@@ -49,7 +49,7 @@ fun SetEntry(active: Session, load: Load, model: WorkoutViewModel) {
     }
     val latest = rows.firstOrNull()?.result?.workoutId
     val sequence = remember(rows) { rows.filter { it.result.workoutId == latest }.map { it.result }.asReversed() }
-    val completed = active.sets.count { it.exercisePosition == active.position }
+    val completed = sets.size
     var start by rememberSaveable { mutableStateOf<Int?>(null) }
     val index = start?.let { completed - it }
     val planned = index?.let { sequence.getOrNull(it) }
@@ -68,13 +68,14 @@ fun SetEntry(active: Session, load: Load, model: WorkoutViewModel) {
     }
     key(planned?.id) {
         val effective = if (planned == null) load else load.copy(unit = planned.unit, convention = planned.convention)
-        TargetFields(active, effective, model, planned ?: last?.result, planned)
+        TargetFields(active, effective, model, planned ?: last?.result, planned, sets)
     }
 }
 
 @Composable
 private fun TargetFields(
     active: Session, load: Load, model: WorkoutViewModel, suggestion: CompletedSet?, planned: CompletedSet?,
+    sets: List<CompletedSet>,
 ) {
     var typedWeight by rememberSaveable { mutableStateOf<String?>(null) }
     var typedReps by rememberSaveable { mutableStateOf<String?>(null) }
@@ -88,18 +89,23 @@ private fun TargetFields(
     }
     fun adjustWeight(direction: Int) { typedWeight = (typedWeight ?: weight).adjust(load.increment, direction) }
     fun adjustReps(direction: Int) { typedReps = (typedReps ?: reps).adjust("1", direction) }
+    val prompt = when (load.convention) {
+        Convention.MachineTotal -> "Total"
+        Convention.Side -> "Per side"
+        else -> "Weight"
+    }
     val fields: @Composable (Modifier) -> Unit = { bounds ->
-        Dial(bounds, "Weight (${load.unit})", "weight", weight, { typedWeight = it }, { direction -> adjustWeight(direction) })
-        Dial(bounds, "Reps", "reps", reps, { typedReps = it }, { direction -> adjustReps(direction) })
+        Dial(bounds, "$prompt (${load.unit})", "weight", KeyboardType.Decimal, weight, { typedWeight = it }, { direction -> adjustWeight(direction) })
+        Dial(bounds, "Reps", "reps", KeyboardType.Number, reps, { typedReps = it }, { direction -> adjustReps(direction) })
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val stack = LocalDensity.current.fontScale > 1.4f || maxWidth < 306.dp
+        val stack = maxWidth < (200f + 126f * LocalDensity.current.fontScale).dp
         if (stack) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { fields(Modifier.fillMaxWidth()) }
         else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { fields(Modifier.weight(1f)) }
     }
     if (active.change == null) active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    ResultsStrip(active, model)
-    PrimaryAction("Log set", !active.saving) {
+    ResultsStrip(sets, model)
+    PrimaryAction("Log set", !active.saving, checkmark = true) {
         focus.clearFocus()
         model.record(weight, reps, planned)
     }
@@ -107,13 +113,13 @@ private fun TargetFields(
 
 @Composable
 private fun Dial(
-    modifier: Modifier, label: String, name: String, value: String, change: (String) -> Unit, step: (Int) -> Unit,
+    modifier: Modifier, label: String, name: String, keyboard: KeyboardType, value: String, change: (String) -> Unit, step: (Int) -> Unit,
 ) {
     val update by rememberUpdatedState(step)
     val color = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(19.dp)
     Column(
-        modifier.background(Color(0xE0061226), shape).border(1.dp, Color(0x5067B5ED), shape)
+        modifier.background(if (LocalAppearance.current.contrast) Color.Black else Color(0xE0061226), shape).border(1.dp, Color(0x5067B5ED), shape)
             .padding(vertical = 6.dp)
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -140,7 +146,7 @@ private fun Dial(
         Box {
             BasicTextField(
                 value, change, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = if (name == "reps") KeyboardType.Number else KeyboardType.Decimal),
+                keyboardOptions = KeyboardOptions(keyboardType = keyboard),
                 textStyle = MaterialTheme.typography.titleLarge.copy(
                     color = Color.White, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold,
                     fontSize = (if (value.length >= 5) 17 else if (value.length >= 4) 20 else 25).sp,

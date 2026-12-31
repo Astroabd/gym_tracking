@@ -173,7 +173,7 @@ fun Modifier.glass(selected: Boolean = false): Modifier {
 }
 
 @Composable
-fun PrimaryAction(title: String, enabled: Boolean, click: () -> Unit) {
+fun PrimaryAction(title: String, enabled: Boolean, checkmark: Boolean = false, click: () -> Unit) {
     val tint = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(30.dp)
     val brush = Brush.linearGradient(listOf(Color(0xffd3ffff), tint, tint, Color(0xff52cffa)))
@@ -184,7 +184,7 @@ fun PrimaryAction(title: String, enabled: Boolean, click: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (title == "Log set") Text("✓  ", color = Color(0xff041c2c), fontSize = 21.sp)
+            if (checkmark) Text("✓  ", color = Color(0xff041c2c), fontSize = 21.sp)
             Text(title, color = Color(0xff041c2c), style = MaterialTheme.typography.titleMedium,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         }

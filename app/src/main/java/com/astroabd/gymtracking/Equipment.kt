@@ -14,7 +14,7 @@ import java.math.BigDecimal
 
 private fun BigDecimal.label() = stripTrailingZeros().toPlainString()
 
-private data class Setup(val label: String, val plates: List<String>? = null, val choices: List<BigDecimal> = emptyList())
+private data class Setup(val label: String, val plates: List<Float> = emptyList(), val choices: List<BigDecimal> = emptyList())
 
 private fun setup(load: Load, bar: BigDecimal, total: BigDecimal): Setup {
     val plates = if (load.unit == "kg") listOf("20", "15", "10", "5", "2.5", "1.25")
@@ -32,12 +32,12 @@ private fun setup(load: Load, bar: BigDecimal, total: BigDecimal): Setup {
     val side = extra.divide(BigDecimal(2))
     var rest = side
     val parts = mutableListOf<String>()
-    val disks = mutableListOf<String>()
+    val disks = mutableListOf<Float>()
     for (plate in plates) {
         val (copies, left) = rest.divideAndRemainder(plate.toBigDecimal())
         rest = left
         if (copies.signum() == 0) continue
-        repeat(copies.min(BigDecimal.TEN).toInt().coerceAtMost(8 - disks.size)) { disks += plate }
+        repeat(copies.min(BigDecimal.TEN).toInt().coerceAtMost(8 - disks.size)) { disks += plate.toFloat() }
         parts += if (copies.compareTo(BigDecimal.ONE) == 0) plate else "${copies.label()} × $plate"
     }
     return Setup("${side.label()} ${load.unit} per side · ${parts.joinToString(" + ")}", disks)

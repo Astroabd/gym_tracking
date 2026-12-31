@@ -188,7 +188,7 @@ private fun Summary(session: Session, model: WorkoutViewModel) {
 }
 
 @Composable
-private fun Logging(active: Session, model: WorkoutViewModel) {
+private fun ColumnScope.Logging(active: Session, model: WorkoutViewModel) {
     BackHandler { if (active.voiceDraft != null) model.discardVoice() else model.home() }
     val needsReview = active.sets.isNotEmpty() && isDue(active.workout.reviewAt, model)
     val entries = rememberSaveableStateHolder()
@@ -226,18 +226,18 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
             TextButton({ model.finish() }, modifier = Modifier.glass(), enabled = !active.saving) { Text("Finish workout") }
         }
     }
+    if (active.voiceDraft != null) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            VoiceEntry(active, model)
+            if (active.sets.isNotEmpty()) ReminderInterval(active, model)
+        }
+        return
+    }
     Column(
-        Modifier.verticalScroll(scroll).padding(bottom = 8.dp),
+        Modifier.weight(1f).verticalScroll(scroll).padding(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (active.voiceDraft == null) {
-            WorkoutCards(active, model, entries) { configuring = true }
-        }
-        VoiceEntry(active, model)
-        if (active.voiceDraft != null) {
-            if (active.sets.isNotEmpty()) ReminderInterval(active, model)
-            return@Column
-        }
+        WorkoutCards(active, model, entries) { configuring = true }
         TextButton({ picking = true }, modifier = Modifier.fillMaxWidth().glass(), enabled = !active.saving) {
             Text("Add exercise")
         }
@@ -251,4 +251,5 @@ private fun Logging(active: Session, model: WorkoutViewModel) {
         }
         if (active.sets.isNotEmpty()) ReminderInterval(active, model)
     }
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 5.dp)) { VoiceEntry(active, model) }
 }

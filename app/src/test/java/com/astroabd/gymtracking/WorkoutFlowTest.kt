@@ -72,8 +72,8 @@ class WorkoutFlowTest {
         waitFor(name)
     }
 
-    private fun log(weight: String, reps: String) {
-        ui.onNodeWithText("Weight (kg)").performTextReplacement(weight)
+    private fun log(weight: String, reps: String, field: String = "Weight (kg)") {
+        ui.onNodeWithText(field).performTextReplacement(weight)
         ui.onNodeWithText("Reps").performTextReplacement(reps)
         tap("Log set")
     }
@@ -538,12 +538,12 @@ class WorkoutFlowTest {
         tap("Load settings")
         tap("Per side")
         tap("Done")
-        log("25", "7")
+        log("25", "7", "Per side (kg)")
         waitFor("Working · 25 kg × 7 · per side · 50 kg combined")
         tap("Load settings")
         tap("Total load")
         tap("Done")
-        log("50", "5")
+        log("50", "5", "Total (kg)")
         waitFor("Working · 50 kg × 5 · total")
         ui.onNodeWithText("Finish workout").assertIsDisplayed()
         tap("Finish workout")
@@ -744,12 +744,12 @@ class WorkoutFlowTest {
         tap("Add exercise")
         ui.onNodeWithText("Search exercises").performTextReplacement("plate loaded chest")
         tap("Plate-loaded chest press")
-        ui.onNodeWithText("Weight (kg)").performTextReplacement("60")
+        ui.onNodeWithText("Total (kg)").performTextReplacement("60")
         ui.onNodeWithContentDescription("Plate machine · 30 kg per side", substring = true).assertExists()
         tap("Load settings")
         tap("Per side")
         tap("Done")
-        ui.onNodeWithText("Weight (kg)").performTextReplacement("45")
+        ui.onNodeWithText("Per side (kg)").performTextReplacement("45")
         ui.onNodeWithContentDescription("Plate machine · 45 kg per side", substring = true).assertExists()
     }
 
@@ -778,5 +778,19 @@ class WorkoutFlowTest {
         assertTrue(reps.top >= load.bottom)
         log("102.5", "10")
         result("102.5 kg × 10")
+    }
+
+    @Test
+    fun fullSetTableHasNumbersAndVoiceRemainsVisibleWhenScrolled() {
+        startBench()
+        for (i in 1..8) {
+            log("85", i.toString())
+            waitFor("Working · 85 kg × $i")
+        }
+        tap("All sets")
+        waitFor("Set 8")
+        ui.onNodeWithText("Bench press").performScrollTo()
+        ui.onNodeWithText("Speak a set").assertIsDisplayed()
+        ui.onNodeWithText("Set 8").performScrollTo().assertIsDisplayed()
     }
 }
