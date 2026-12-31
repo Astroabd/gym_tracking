@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "14fb0d2f5549fffcc1096b1cea087fdf",
+    "identityHash": "ff4506173a7b0609987bdee64f8cbd17",
     "entities": [
       {
         "tableName": "Workout",
@@ -34,8 +34,52 @@
         }
       },
       {
+        "tableName": "ExerciseOccurrence",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`workoutId` TEXT NOT NULL, `position` INTEGER NOT NULL, `name` TEXT NOT NULL, PRIMARY KEY(`workoutId`, `position`), FOREIGN KEY(`workoutId`) REFERENCES `Workout`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "workoutId",
+            "columnName": "workoutId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "workoutId",
+            "position"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "Workout",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "workoutId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
         "tableName": "CompletedSet",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`workoutId` TEXT NOT NULL, `exercisePosition` INTEGER NOT NULL, `exercise` TEXT NOT NULL, `weight` TEXT NOT NULL, `reps` INTEGER NOT NULL, `unit` TEXT NOT NULL, `type` TEXT NOT NULL, `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, FOREIGN KEY(`workoutId`) REFERENCES `Workout`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`workoutId` TEXT NOT NULL, `exercisePosition` INTEGER NOT NULL, `weight` TEXT NOT NULL, `reps` INTEGER NOT NULL, `unit` TEXT NOT NULL, `type` TEXT NOT NULL, `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, FOREIGN KEY(`workoutId`, `exercisePosition`) REFERENCES `ExerciseOccurrence`(`workoutId`, `position`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "workoutId",
@@ -47,12 +91,6 @@
             "fieldPath": "exercisePosition",
             "columnName": "exercisePosition",
             "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "exercise",
-            "columnName": "exercise",
-            "affinity": "TEXT",
             "notNull": true
           },
           {
@@ -94,25 +132,28 @@
         },
         "indices": [
           {
-            "name": "index_CompletedSet_workoutId",
+            "name": "index_CompletedSet_workoutId_exercisePosition",
             "unique": false,
             "columnNames": [
-              "workoutId"
+              "workoutId",
+              "exercisePosition"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_CompletedSet_workoutId` ON `${TABLE_NAME}` (`workoutId`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_CompletedSet_workoutId_exercisePosition` ON `${TABLE_NAME}` (`workoutId`, `exercisePosition`)"
           }
         ],
         "foreignKeys": [
           {
-            "table": "Workout",
+            "table": "ExerciseOccurrence",
             "onDelete": "CASCADE",
             "onUpdate": "NO ACTION",
             "columns": [
-              "workoutId"
+              "workoutId",
+              "exercisePosition"
             ],
             "referencedColumns": [
-              "id"
+              "workoutId",
+              "position"
             ]
           }
         ]
@@ -120,7 +161,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '14fb0d2f5549fffcc1096b1cea087fdf')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ff4506173a7b0609987bdee64f8cbd17')"
     ]
   }
 }

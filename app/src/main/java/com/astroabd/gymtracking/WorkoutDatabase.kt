@@ -18,12 +18,22 @@ data class Workout(
         childColumns = ["workoutId"],
         onDelete = ForeignKey.CASCADE,
     )],
-    indices = [Index("workoutId")],
+    primaryKeys = ["workoutId", "position"],
+)
+data class ExerciseOccurrence(val workoutId: String, val position: Int, val name: String)
+
+@Entity(
+    foreignKeys = [ForeignKey(
+        entity = ExerciseOccurrence::class,
+        parentColumns = ["workoutId", "position"],
+        childColumns = ["workoutId", "exercisePosition"],
+        onDelete = ForeignKey.CASCADE,
+    )],
+    indices = [Index("workoutId", "exercisePosition")],
 )
 data class CompletedSet(
     val workoutId: String,
     val exercisePosition: Int,
-    val exercise: String,
     val weight: String,
     val reps: Int,
     val unit: String = "kg",
@@ -42,6 +52,12 @@ abstract class WorkoutLog {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun start(workout: Workout)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun addExercises(exercises: List<ExerciseOccurrence>)
+
+    @Query("SELECT name FROM ExerciseOccurrence WHERE workoutId = :id ORDER BY position")
+    abstract suspend fun exercises(id: String): List<String>
+
     @Insert
     protected abstract suspend fun insert(set: CompletedSet)
 
@@ -50,7 +66,7 @@ abstract class WorkoutLog {
 
     @Query("""
         SELECT w.*,
-            (SELECT exercise FROM CompletedSet WHERE workoutId = w.id ORDER BY id LIMIT 1) AS firstExercise,
+            (SELECT name FROM ExerciseOccurrence WHERE workoutId = w.id ORDER BY position LIMIT 1) AS firstExercise,
             (SELECT COUNT(*) FROM CompletedSet WHERE workoutId = w.id) AS setCount
         FROM Workout AS w WHERE finishedAt IS NOT NULL ORDER BY finishedAt DESC
     """)
@@ -60,17 +76,24 @@ abstract class WorkoutLog {
     abstract suspend fun delete(workout: Workout)
 
     @Update
-    abstract suspend fun finish(workout: Workout)
+    protected abstract suspend fun update(workout: Workout)
 
     @Transaction
-    open suspend fun record(workout: Workout, set: CompletedSet): List<CompletedSet> {
+    open suspend fun finish(workout: Workout, exercises: List<ExerciseOccurrence>) {
+        addExercises(exercises)
+        update(workout)
+    }
+
+    @Transaction
+    open suspend fun record(workout: Workout, exercises: List<ExerciseOccurrence>, set: CompletedSet): List<CompletedSet> {
         start(workout)
+        addExercises(exercises)
         insert(set)
         return sets(workout.id)
     }
 }
 
-@Database(entities = [Workout::class, CompletedSet::class], version = 1)
+@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class], version = 1)
 abstract class WorkoutDatabase : RoomDatabase() {
     abstract fun log(): WorkoutLog
 }

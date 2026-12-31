@@ -1,10 +1,11 @@
 package com.astroabd.gymtracking
 
+import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import org.junit.Assert.assertTrue
@@ -21,9 +22,10 @@ class WorkoutFlowTest {
 
     @Test
     fun guestCanStartEmptyAndAddBenchPress() {
-        ui.onNodeWithText("Start workout").performClick()
-        ui.onNodeWithText("Add exercise").performClick()
-        ui.onNodeWithText("Bench press").performClick()
+        // Simulates the Android setting only. Radio behavior still needs a physical phone.
+        Settings.Global.putInt(ui.activity.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 1)
+        ui.activityRule.scenario.recreate()
+        startBench()
         ui.onNodeWithText("Bench press").assertIsDisplayed()
         ui.onNodeWithText("Log set").assertIsDisplayed()
     }
@@ -54,9 +56,7 @@ class WorkoutFlowTest {
     }
 
     private fun result(value: String) {
-        ui.waitUntil(5_000) {
-            ui.onAllNodesWithText("Working · $value").fetchSemanticsNodes().isNotEmpty()
-        }
+        waitFor("Working · $value")
         ui.onNodeWithText("Working · $value").assertIsDisplayed()
     }
 
@@ -110,12 +110,14 @@ class WorkoutFlowTest {
         tap("Finish workout")
         waitFor("Workout complete")
         tap("Delete workout")
+        ui.onNodeWithText("Delete Squat workout?").assertIsDisplayed()
         tap("Cancel")
         tap("Home")
         waitFor("Squat · 1 set")
         tap("Squat · 1 set")
         result("60 kg × 8")
         tap("Delete workout")
+        ui.onNodeWithText("Delete Squat workout?").assertIsDisplayed()
         tap("Delete permanently")
         waitFor("Start workout")
         ui.activityRule.scenario.close()
@@ -155,6 +157,26 @@ class WorkoutFlowTest {
         result("82.50 kg × 8")
         tap("Finish workout")
         waitFor("Workout complete")
-        ui.onNodeWithText("Bench press").assertDoesNotExist()
+        ui.onNodeWithText("Working · -5 kg × 8").assertDoesNotExist()
+        ui.onNodeWithText("Working · 82.50 kg × 0").assertDoesNotExist()
+    }
+
+    @Test
+    fun savedOrderIncludesEmptyExercisesWithoutCountingPhantomSets() {
+        startBench()
+        log("80", "10")
+        result("80 kg × 10")
+        tap("Add exercise")
+        tap("Squat")
+        tap("Finish workout")
+        waitFor("Workout complete")
+        ui.onNodeWithText("Squat").assertIsDisplayed()
+        ui.onNodeWithText("No sets logged").assertIsDisplayed()
+        tap("Home")
+        waitFor("Bench press · 1 set")
+        tap("Bench press · 1 set")
+        result("80 kg × 10")
+        ui.onNodeWithText("Squat").assertIsDisplayed()
+        ui.onNodeWithText("No sets logged").assertIsDisplayed()
     }
 }
