@@ -50,6 +50,8 @@ fun FinishReview(active: Session, model: WorkoutViewModel) {
         title = { Text("Unfinished sets") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (active.sets.isEmpty() && active.pending.isEmpty()) Text("No sets recorded. Restore an exercise or discard this workout.")
+                if (active.pending.isNotEmpty()) VoiceEntry(active, model)
                 active.pending.forEach { card ->
                     val rows = card.remaining(active.sets)
                     Text("${active.exercises[card.position]} · ${rows.size} remaining", color = MaterialTheme.colorScheme.primary)
@@ -62,8 +64,11 @@ fun FinishReview(active: Session, model: WorkoutViewModel) {
         confirmButton = {
             Column {
                 TextButton({ model.reviewPending(false) }, enabled = !active.saving) { Text("Continue workout") }
-                TextButton({ model.resolveFinish(false) }, enabled = !active.saving && active.sets.isNotEmpty()) { Text("Skip and finish") }
-                Button({ model.resolveFinish(true) }, enabled = !active.saving) { Text("Complete all and finish") }
+                if (active.sets.isEmpty() && active.notes.isEmpty()) {
+                    TextButton({ model.resolveFinish(false) }, enabled = !active.saving) { Text("Discard empty workout") }
+                }
+                if (active.sets.isNotEmpty()) TextButton({ model.resolveFinish(false) }, enabled = !active.saving && active.sets.isNotEmpty()) { Text("Skip and finish") }
+                if (active.pending.isNotEmpty()) Button({ model.resolveFinish(true) }, enabled = !active.saving) { Text("Complete all and finish") }
                 active.error?.let { Text(it) }
             }
         },

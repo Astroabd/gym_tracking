@@ -22,7 +22,12 @@ fun WorkoutCards(
     entries: SaveableStateHolder, configure: () -> Unit,
 ) {
     val grouped = active.sets.groupBy { it.exercisePosition }
-    active.exercises.forEachIndexed { index, name ->
+    active.order.forEach { index ->
+        val name = active.exercises[index]
+        if (active.plan.any { it.position == index && it.skipped }) {
+            Text("$name · Skipped")
+            return@forEach
+        }
         val sets = grouped[index].orEmpty()
         val open = active.position == index
         Column(

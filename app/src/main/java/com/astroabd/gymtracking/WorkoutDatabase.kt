@@ -74,6 +74,18 @@ data class RestTimer(@PrimaryKey val workoutId: String, val deadline: Long?)
 
 @Dao
 abstract class WorkoutLog {
+    @Update
+    abstract suspend fun renameOccurrence(row: ExerciseOccurrence)
+
+    @Upsert
+    abstract suspend fun saveRoutine(row: Routine)
+
+    @Query("SELECT * FROM Routine ORDER BY name")
+    abstract fun routines(): Flow<List<Routine>>
+
+    @Query("DELETE FROM PlannedExercise WHERE workoutId=:id")
+    protected abstract suspend fun clearPlan(id: String)
+
     @Upsert
     abstract suspend fun savePlan(rows: List<PlannedExercise>)
 
@@ -220,7 +232,7 @@ abstract class WorkoutLog {
             (stored.finishedAt != null || exercises(id) != before.exercises))) {
             throw android.database.sqlite.SQLiteException("Stale workout")
         }
-        if (after.sets.isEmpty() && after.notes.isEmpty() && after.pairing == null && after.plan.isEmpty()) {
+        if (!after.persisted) {
             delete(before.workout)
             return
         }
@@ -236,6 +248,13 @@ abstract class WorkoutLog {
             }
         }
         trimExercises(id, after.exercises.size)
+        if (before.plan != after.plan) {
+            clearPlan(id)
+            savePlan(after.plan)
+        }
+        after.occurrences.forEachIndexed { index, row ->
+            if (index in before.exercises.indices && before.exercises[index] != after.exercises[index]) renameOccurrence(row)
+        }
         if (before.notes != after.notes) saveNotes(after)
     }
 
@@ -249,8 +268,8 @@ abstract class WorkoutLog {
     }
 }
 
-@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class, CustomExercise::class, WorkoutNote::class, PinnedSetting::class, RestTimer::class, Pairing::class, PlannedExercise::class], version = 8,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
+@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class, CustomExercise::class, WorkoutNote::class, PinnedSetting::class, RestTimer::class, Pairing::class, PlannedExercise::class, Routine::class], version = 9,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
 )
 abstract class WorkoutDatabase : RoomDatabase() {
     abstract fun log(): WorkoutLog
