@@ -863,6 +863,7 @@ class WorkoutFlowTest {
         ui.activityRule.scenario.close()
         // Only the private test fixture. Remove the tables introduced in v4 and v5.
         android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, 0).use { db ->
+            db.execSQL("DROP TABLE PlannedExercise")
             db.execSQL("DROP TABLE Pairing")
             db.execSQL("DROP TABLE RestTimer")
             db.execSQL("DROP TABLE PinnedSetting")

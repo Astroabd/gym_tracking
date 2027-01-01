@@ -180,6 +180,9 @@ private fun Summary(session: Session, model: WorkoutViewModel) {
         Text(workout.dateLabel(), color = MaterialTheme.colorScheme.primary)
         DurationLabel(workout, requireNotNull(workout.finishedAt))
         TextButton({ notes = true }) { Text("Notes") }
+        Button({ model.replay(session) }, enabled = !session.saving) { Text("Replay workout") }
+        val skipped = session.plan.filter { it.skipped }.sumOf { it.remaining(session.sets).size }
+        if (skipped > 0) Text("$skipped skipped")
         ExerciseResults(session)
         var deleting by remember(workout.id) { mutableStateOf(false) }
         session.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -207,6 +210,10 @@ private fun Summary(session: Session, model: WorkoutViewModel) {
 @Composable
 private fun ColumnScope.Logging(active: Session, model: WorkoutViewModel) {
     BackHandler { if (active.voiceDraft != null || active.voiceBatch.isNotEmpty()) model.discardVoice() else model.home() }
+    if (active.finishReview) {
+        FinishReview(active, model)
+        return
+    }
     val needsReview = active.sets.isNotEmpty() && isDue(active.workout.reviewAt, model)
     val entries = rememberSaveableStateHolder()
     var notes by rememberSaveable { mutableStateOf(false) }
@@ -244,8 +251,8 @@ private fun ColumnScope.Logging(active: Session, model: WorkoutViewModel) {
         if (active.voiceDraft == null && active.voiceBatch.isEmpty()) {
             TextButton({ notes = true }, enabled = !active.saving) { Text("Notes") }
         }
-        if (!needsReview && active.sets.isNotEmpty() && active.voiceDraft == null && active.voiceBatch.isEmpty()) {
-            TextButton({ model.finish() }, modifier = Modifier.glass(), enabled = !active.saving) { Text("Finish workout") }
+        if (!needsReview && (active.sets.isNotEmpty() || active.plan.isNotEmpty()) && active.voiceDraft == null && active.voiceBatch.isEmpty()) {
+            TextButton({ model.finish() }, modifier = Modifier.glass(), enabled = !active.saving) { Text(if (active.sets.isEmpty()) "Review plan" else "Finish workout") }
         }
     }
     if (active.voiceDraft == null && active.voiceBatch.isEmpty()) Column(

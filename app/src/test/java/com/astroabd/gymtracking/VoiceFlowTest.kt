@@ -1039,4 +1039,56 @@ class VoiceFlowTest {
         tap("Pair exercises")
         visible("7 sets · 55 reps")
     }
+
+    @Test
+    fun finishSeventeenOfTwentyAndReplayOnlyActualSets() {
+        tap("Start workout")
+        say("bench twenty sets of eight at 80 kg")
+        visible("20 sets · 160 reps")
+        tap("Finish workout")
+        tap("Replay workout")
+        visible("Planned 1 of 20 · Working · 80 kg × 8")
+        visible("0 sets · 0 reps")
+        say("bench seventeen sets of eight at 80 kg")
+        visible("17 sets · 136 reps")
+        say("review unfinished sets")
+        visible("Bench press · 3 remaining")
+        tap("Continue workout")
+        tap("Finish workout")
+        tap("Skip and finish")
+        visible("3 skipped")
+        tap("Replay workout")
+        visible("Planned 1 of 17 · Working · 80 kg × 8")
+        visible("0 sets · 0 reps")
+        say("finish workout")
+        tap("Complete all and finish")
+        visible("Workout complete")
+        ui.onNodeWithText("Home").performScrollTo().performClick()
+        visible("Bench press · 20 sets")
+        ui.onAllNodesWithText("Bench press · 17 sets").assertCountEquals(2)
+    }
+
+    @Test
+    fun spokenSequenceStagesEveryTypeWithoutStartingRest() {
+        tap("Start workout")
+        say("warm up bench 40 by 6")
+        visible("Warm-up · 40 kg × 6")
+        say("bench 80 by 8")
+        visible("Working · 80 kg × 8")
+        say("drop set bench 60 by 5")
+        visible("Drop · 60 kg × 5")
+        tap("Finish workout")
+        tap("Home")
+        tap("Start workout")
+        say("bench previous sequence")
+        visible("Planned 1 of 3 · Warm-up · 40 kg × 6")
+        visible("Rest")
+        tap("Log set")
+        visible("Planned 2 of 3 · Working · 80 kg × 8")
+        tap("Log set")
+        visible("Planned 3 of 3 · Drop · 60 kg × 5")
+        tap("Finish workout")
+        tap("Skip and finish")
+        visible("1 skipped")
+    }
 }
