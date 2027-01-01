@@ -1014,4 +1014,29 @@ class VoiceFlowTest {
         visible("Rest")
         visible("1 set · 8 reps")
     }
+
+    @Test
+    fun spokenPairRestsAfterThreeRoundsThenUsesIndividualRest() {
+        tap("Start workout")
+        say("pair hammer curl and triceps pushdown for three rounds rest sixty seconds")
+        visible("Superset · 0/3")
+        repeat(3) { round ->
+            say("hammer curl 15 for 8")
+            visible("${round*2+1} ${if (round == 0) "set" else "sets"} · ${(round*2+1)*8} reps")
+            visible("Rest")
+            say("triceps pushdown 30 for 8")
+            visible("Rest · 1:00")
+            visible("Superset · ${round+1}/3")
+        }
+        say("hammer curl 15 for 7")
+        visible("7 sets · 55 reps")
+        visible("Rest · 1:30")
+        tap("Superset · 3/3")
+        tap("Separate")
+        visible("Pair")
+        tap("Pair")
+        tap("Pair with Cable triceps pressdown (bar)")
+        tap("Pair exercises")
+        visible("7 sets · 55 reps")
+    }
 }
