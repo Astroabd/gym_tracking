@@ -74,6 +74,15 @@ data class RestTimer(@PrimaryKey val workoutId: String, val deadline: Long?)
 
 @Dao
 abstract class WorkoutLog {
+    @Update
+    abstract suspend fun renameOccurrence(row: ExerciseOccurrence)
+
+    @Upsert
+    abstract suspend fun saveRoutine(row: Routine)
+
+    @Query("SELECT * FROM Routine ORDER BY name")
+    abstract fun routines(): Flow<List<Routine>>
+
     @Upsert
     abstract suspend fun savePlan(rows: List<PlannedExercise>)
 
@@ -249,8 +258,8 @@ abstract class WorkoutLog {
     }
 }
 
-@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class, CustomExercise::class, WorkoutNote::class, PinnedSetting::class, RestTimer::class, Pairing::class, PlannedExercise::class], version = 8,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
+@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class, CustomExercise::class, WorkoutNote::class, PinnedSetting::class, RestTimer::class, Pairing::class, PlannedExercise::class, Routine::class], version = 9,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
 )
 abstract class WorkoutDatabase : RoomDatabase() {
     abstract fun log(): WorkoutLog

@@ -89,6 +89,10 @@ private fun WorkoutContent(active: Session?, model: WorkoutViewModel, settings: 
 private fun Home(model: WorkoutViewModel) {
     val error by model.homeError.collectAsStateWithLifecycle()
     val workouts by model.workouts.collectAsStateWithLifecycle(initialValue = null)
+    val routines by model.routines.collectAsStateWithLifecycle(initialValue = emptyList())
+    var editing by remember { mutableStateOf<Routine?>(null) }
+    var building by remember { mutableStateOf(false) }
+    if (building) return RoutineEditor(model, original = editing) { building = false }
     val entries = workouts
     if (entries == null) {
         CircularProgressIndicator()
@@ -130,6 +134,15 @@ private fun Home(model: WorkoutViewModel) {
                 Text("Review end time")
             }
         }
+        if (unfinished == null) {
+            items(routines, key = { "routine:" + it.name }) { routine ->
+                Row {
+                    Button({ model.startPlan(routine.cards(model.library)) }, Modifier.weight(1f)) { Text("Start ${routine.name}") }
+                    TextButton({ editing = routine; building = true }) { Text("Edit") }
+                }
+            }
+            item { TextButton({ editing = null; building = true }) { Text("Build routine") } }
+        }
         if (history.isNotEmpty()) item {
             Text("Saved workouts", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
         }
@@ -154,7 +167,8 @@ private fun Workout.dateLabel(): String = DateFormat.getDateTimeInstance().forma
 @Composable
 private fun ExerciseResults(session: Session) {
     val byPosition = session.sets.groupBy { it.exercisePosition }
-    session.exercises.forEachIndexed { index, name ->
+    session.order.forEach { index ->
+        val name = session.exercises[index]
         val sets = byPosition[index].orEmpty()
         Column(Modifier.fillMaxWidth().glass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -170,6 +184,8 @@ private fun ExerciseResults(session: Session) {
 private fun Summary(session: Session, model: WorkoutViewModel) {
     var notes by rememberSaveable { mutableStateOf(false) }
     if (notes) return Notes(session, model) { notes = false }
+    var savingRoutine by remember { mutableStateOf(false) }
+    if (savingRoutine) return RoutineEditor(model, source = session) { savingRoutine = false }
     val workout = session.workout
     BackHandler { model.home() }
     Column(
@@ -179,7 +195,10 @@ private fun Summary(session: Session, model: WorkoutViewModel) {
         Text("Workout complete", style = MaterialTheme.typography.headlineMedium)
         Text(workout.dateLabel(), color = MaterialTheme.colorScheme.primary)
         DurationLabel(workout, requireNotNull(workout.finishedAt))
-        TextButton({ notes = true }) { Text("Notes") }
+        Row {
+            TextButton({ notes = true }) { Text("Notes") }
+            TextButton({ savingRoutine = true }) { Text("Save routine") }
+        }
         Button({ model.replay(session) }, enabled = !session.saving) { Text("Replay workout") }
         val skipped = session.plan.filter { it.skipped }.sumOf { it.remaining(session.sets).size }
         if (skipped > 0) Text("$skipped skipped")
@@ -218,6 +237,8 @@ private fun ColumnScope.Logging(active: Session, model: WorkoutViewModel) {
     val entries = rememberSaveableStateHolder()
     var notes by rememberSaveable { mutableStateOf(false) }
     if (notes) return Notes(active, model) { notes = false }
+    var arranging by rememberSaveable { mutableStateOf(false) }
+    if (arranging) return EditWorkout(active, model) { arranging = false }
     var picking by rememberSaveable { mutableStateOf(false) }
     if (picking) {
         ExerciseLibrary(model) { picking = false }
@@ -260,8 +281,13 @@ private fun ColumnScope.Logging(active: Session, model: WorkoutViewModel) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         WorkoutCards(active, model, entries) { configuring = true }
-        TextButton({ picking = true }, modifier = Modifier.fillMaxWidth().glass(), enabled = !active.saving) {
-            Text("Add exercise")
+        Row {
+            TextButton({ picking = true }, modifier = Modifier.weight(1f).glass(), enabled = !active.saving) {
+                Text("Add exercise")
+            }
+            if (active.exercises.isNotEmpty()) TextButton({ arranging = true }, enabled = !active.saving) {
+                Text("Edit workout")
+            }
         }
         if (needsReview) {
             if (isDue(active.workout.remindAt, model)) {

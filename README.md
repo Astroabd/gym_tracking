@@ -110,3 +110,10 @@ On the S25 Ultra in airplane mode, repeat the alias in another set and after reo
 Try 15 kg, 62.5 kg and 15 kg on Incline machine chest press and Face pull. The horizontal selector withdraws, changes rows and seats again. The stack stays supported during selection. Rows represent relative load because different machines have different plates and capacities. Use the displayed weight for logging. Check fast adjustments and reduced motion on the phone.
 
 The illustration uses the selector and pulley arrangement in the [Precor FTS Glide guide](https://static.precor.com/precor-at-home/legacy/CW33615-104_FTS_Glide_Assembly_Maintenance_Guide_with_Addendum_4-2016_WEB.pdf#page=20), the adjustable pad and arm on the [Life Fitness Axiom Multi-Press](https://www.lifefitness.com/en-us/catalog/strength-training/selectorized/axiom-series-multi-press) and a separate sliding carriage for [plate-loaded equipment](https://www.lifefitness.com/en-eu/catalog/strength-training/plate-loaded/plate-loaded-linear-leg-press).
+### Routines and live rest
+
+Choose **Build routine** on Home to save movements, loads, reps and set types. Start the routine to work on a separate copy. Use **Edit workout** to move, replace or skip a movement. **Use previous** offers a compatible working weight and keeps the planned reps. Review any unfinished sets before finishing. **Complete all and finish** records the remaining targets as results. **Skip and finish** leaves those targets out of replay.
+
+Use the rest control to choose a duration or adjust a countdown. Pair two exercises to share rest after both sides of each round. Try saying “pair hammer curl and triceps pushdown for three rounds rest sixty seconds”. Say “review unfinished sets” before finishing.
+
+For a phone check, run `gradlew.bat assemblePhone`. The phone variant uses release settings and the local debug key for testing. Compare scrolling through a long workout and adjusting the load while the timer runs. Enable rest alerts, lock the phone, then check the remaining time on return. Repeat after changing or skipping rest and check for stale alerts. Android may delay delivery without exact alarm access.

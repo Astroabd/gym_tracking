@@ -65,7 +65,7 @@ fun SetEntry(active: Session, load: Load, model: WorkoutViewModel, sets: List<Co
     }
     key(planned?.id, index) {
         val effective = if (planned == null) load else load.copy(unit = planned.unit, convention = planned.convention)
-        TargetFields(active, effective, model, planned ?: last?.result, planned, sets)
+        TargetFields(active, effective, model, last?.result, planned, sets)
     }
 }
 
@@ -76,10 +76,13 @@ private fun TargetFields(
 ) {
     var typedWeight by rememberSaveable { mutableStateOf<String?>(null) }
     var typedReps by rememberSaveable { mutableStateOf<String?>(null) }
-    val weight = typedWeight ?: suggestion?.weight.orEmpty()
-    val reps = typedReps ?: suggestion?.reps?.toString().orEmpty()
+    val weight = typedWeight ?: planned?.weight ?: suggestion?.weight.orEmpty()
+    val reps = typedReps ?: planned?.reps?.toString() ?: suggestion?.reps?.toString().orEmpty()
     val focus = LocalFocusManager.current
 
+    if (planned != null && suggestion != null && suggestion.unit == load.unit && suggestion.convention == load.convention) {
+        TextButton({ typedWeight = suggestion.weight }) { Text("Use previous · ${suggestion.weight} ${suggestion.unit}") }
+    }
     Equipment(load, model.loads.bar(load.unit), weight) {
         typedWeight = it
         focus.clearFocus()

@@ -59,6 +59,16 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
     private val current = MutableStateFlow<Session?>(null)
     val session = current.asStateFlow()
 
+    val routines = log.routines()
+    fun saveRoutine(row: Routine, done: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            try {
+                log.saveRoutine(row)
+                done(true)
+            } catch (_: SQLiteException) { done(false) }
+        }
+    }
+
     val workouts = log.history()
     val previous = log.previous()
     fun prior(name: String) = log.previous(name)
@@ -286,6 +296,56 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         withStorage(active, "Could not stop sequence.") {
             log.savePlan(updated)
             active.copy(plan = updated)
+        }
+    }
+
+    fun changePlan(active: Session, index: Int, move: Boolean = false, substitute: String? = null) {
+        if (active !== current.value || active.saving || index !in active.exercises.indices) return
+        val order = active.order.toMutableList()
+        val cards = active.plan.associateBy { it.position }.toMutableMap()
+        val names = active.exercises.toMutableList()
+        val id = active.workout.id
+        val card = cards[index] ?: PlannedExercise(id, index, emptyList())
+        val at = order.indexOf(index)
+        var selected = active.position
+        var rename = false
+        when {
+            move -> if (at > 0) order.add(at - 1, order.removeAt(at))
+            substitute != null -> {
+                if (substitute == names[index]) return
+                val load = loads.forExercise(substitute)
+                val remaining = card.remaining(active.sets).map { it.copy(convention = load.convention) }
+                if (active.sets.any { it.exercisePosition == index } || "exercise:$index" in active.notes) {
+                    selected = names.size
+                    names.add(substitute)
+                    order.add(at + 1, selected)
+                    cards[index] = card.copy(skipped = true, targets = card.targets.take(card.progress(active.sets)))
+                } else {
+                    rename = true
+                    names[index] = substitute
+                    selected = index
+                }
+                cards[selected] = PlannedExercise(id, selected, remaining)
+            }
+            else -> {
+                cards[index] = card.copy(skipped = !card.skipped)
+                selected = if (card.skipped) index else order.firstOrNull { cards[it]?.skipped != true } ?: -1
+            }
+        }
+        val plan = order.mapIndexed { display, i ->
+            (cards[i] ?: PlannedExercise(id, i, emptyList())).copy(display = display)
+        }
+        withStorage(active, "Could not change workout.") {
+            val next = active.copy(plan = plan, exercises = names, selection = selected, error = null,
+                undo = if (substitute != null) emptyList() else active.undo, redo = emptyList(),
+                pairing = active.pairing?.takeUnless { !move && it.partner(index) != null })
+            database.withTransaction {
+                log.ensureSession(active.workout, next.occurrences)
+                if (rename) log.renameOccurrence(next.occurrences[index])
+                if (next.pairing == null) log.separate(id)
+                log.savePlan(plan)
+            }
+            next
         }
     }
 
