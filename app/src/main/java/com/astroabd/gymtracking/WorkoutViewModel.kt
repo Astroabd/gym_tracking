@@ -17,11 +17,12 @@ data class VoiceChange(
     val prompt: String, val row: CompletedSet? = null, val count: Int? = null, val redo: Boolean = false,
 )
 
-data class WorkoutRows(val exercises: List<String>, val sets: List<CompletedSet>, val notes: Map<String, String>)
+data class WorkoutRows(val exercises: List<String>, val sets: List<CompletedSet>, val notes: Map<String, String>, val deadline: Long?)
 
 data class Session(
     val workout: Workout,
     val notes: Map<String, String> = emptyMap(),
+    val deadline: Long? = null,
     val selection: Int? = null,
     val change: VoiceChange? = null,
     val editing: CompletedSet? = null,
@@ -40,7 +41,7 @@ data class Session(
 ) {
     val position get() = selection ?: exercises.lastIndex
     val selected get() = exercises.getOrNull(position)
-    val rows get() = WorkoutRows(exercises, sets, notes)
+    val rows get() = WorkoutRows(exercises, sets, notes, deadline)
     fun changedFrom(before: Session) = copy(undo = before.undo + before.rows, redo = emptyList())
 
     val occurrences get() = exercises.mapIndexed { index, name ->
@@ -56,6 +57,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
 
     val workouts = log.history()
     val previous = log.previous()
+    fun prior(name: String) = log.previous(name)
 
     var pins by mutableStateOf<Map<String, String>>(emptyMap())
         private set
@@ -154,10 +156,10 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
             val exercises = log.exercises(id)
             val sets = log.sets(id)
             val notes = log.notes(id).associate { it.target to it.body }
-            if ((exercises.isEmpty() || sets.isEmpty()) && notes.isEmpty()) {
+            if ((exercises.isEmpty() || sets.isEmpty()) && notes.isEmpty() && log.deadline(id) == null) {
                 selected.copy(error = "Workout data unavailable. Try again.")
             } else {
-                selected.copy(needsLoad = false, notes = notes, exercises = exercises, sets = sets, error = null)
+                selected.copy(needsLoad = false, deadline = log.deadline(id), notes = notes, exercises = exercises, sets = sets, error = null)
             }
         }
     }
@@ -187,6 +189,29 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
             if (next.sets.isEmpty() && next.notes.isEmpty()) log.delete(active.workout) else log.saveNotes(next)
             done()
             next
+        }
+    }
+
+    private val intervals = app.getSharedPreferences("rest", 0)
+    fun interval(name: String) = intervals.getInt(name, 90)
+    fun setRest(name: String, seconds: Int) { intervals.edit().putInt(name, seconds).apply() }
+
+    fun rest(action: String) {
+        val active = current.value ?: return
+        val deadline = when (action) {
+            "start" -> now() + interval(active.selected ?: return) * 1000L
+            "extend" -> maxOf(active.deadline ?: return, now()) + 30000L
+            else -> null
+        }
+        withStorage(active, "Could not change rest.") {
+            database.withTransaction {
+                if (active.sets.isEmpty() && active.notes.isEmpty() && deadline == null) log.delete(active.workout)
+                else {
+                    log.ensureSession(active.workout, active.occurrences)
+                    log.timer(RestTimer(active.workout.id, deadline))
+                }
+            }
+            active.copy(deadline = deadline)
         }
     }
 
@@ -242,8 +267,11 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         }
         withStorage(active, "Workout not finished. Try again.") {
             val finished = active.workout.copy(finishedAt = at)
-            log.saveWorkout(finished, active.occurrences)
-            active.copy(workout = finished, reviewing = false, error = null)
+            database.withTransaction {
+                log.saveWorkout(finished, active.occurrences)
+                log.timer(RestTimer(finished.id, null))
+            }
+            active.copy(deadline = null, workout = finished, reviewing = false, error = null)
         }
     }
 
@@ -423,15 +451,15 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
                 CompletedSet(workout.id, active.position, value.weight, value.reps,
                     unit = item.unit ?: load.unit, type = item.type, convention = planned?.convention ?: load.convention)
             }
-            val results = if (addition == null) log.record(workout, active.occurrences, completed) else {
-                val (saved, rows) = database.withTransaction {
-                    log.createExercise(addition)
-                    log.record(workout, active.occurrences, completed) to log.customExercises()
-                }
-                library = ExerciseIndex(rows)
-                saved
+            val deadline = now() + interval(exercise) * 1000L
+            val results = database.withTransaction {
+                if (addition != null) log.createExercise(addition)
+                val savedSets = log.record(workout, active.occurrences, completed)
+                log.timer(RestTimer(workout.id, deadline))
+                savedSets to addition?.let { log.customExercises() }
             }
-            active.copy(workout = workout, continuedAt = null, sets = results, voiceDraft = null, voiceBatch = emptyList(), historyHint = null, error = null)
+            results.second?.let { library = ExerciseIndex(it) }
+            active.copy(deadline = deadline, workout = workout, continuedAt = null, sets = results.first, voiceDraft = null, voiceBatch = emptyList(), historyHint = null, error = null)
                 .changedFrom(before)
         }
     }
@@ -503,7 +531,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         val active = current.value ?: return
         val target = (if (redo) active.redo else active.undo).lastOrNull() ?: return
         restore(active, active.copy(
-            exercises = target.exercises, sets = target.sets, notes = target.notes,
+            exercises = target.exercises, sets = target.sets, notes = target.notes, deadline = target.deadline,
             selection = active.selection?.takeIf { it in target.exercises.indices },
             undo = if (redo) active.undo + active.rows else active.undo.dropLast(1),
             redo = if (redo) active.redo.dropLast(1) else active.redo + active.rows,
@@ -516,7 +544,10 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
             val after = target.copy(
                 workout = before.markTrainingAction(), continuedAt = null, editing = null, change = null, error = null,
             )
-            log.restore(before, after)
+            database.withTransaction {
+                log.restore(before, after)
+                if (after.sets.isNotEmpty() || after.notes.isNotEmpty()) log.timer(RestTimer(after.workout.id, after.deadline))
+            }
             after
         }
     }
@@ -528,7 +559,9 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         current.value = before.copy(saving = true, error = null)
         viewModelScope.launch {
             try {
-                current.value = operation()
+                val next = operation()
+                current.value = next
+                if (!before.needsLoad && next?.deadline != before.deadline) app.scheduleRest(next?.deadline, now())
             } catch (_: SQLiteException) {
                 current.value = retry.copy(error = failure)
             }

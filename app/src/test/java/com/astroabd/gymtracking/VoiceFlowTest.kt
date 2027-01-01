@@ -996,4 +996,22 @@ class VoiceFlowTest {
         ui.onNodeWithText("Finish workout").assertDoesNotExist()
         visible("Speak a set")
     }
+
+    @Test
+    fun spokenRestCanBeCheckedExtendedAndSkipped() {
+        tap("Start workout")
+        say("bench 80 for 8")
+        visible("Working · 80 kg × 8")
+        say("skip rest")
+        visible("Rest")
+        say("start rest")
+        visible("Rest · 1:30")
+        say("extend rest")
+        visible("Rest · 2:00")
+        say("check rest")
+        visible("Remaining · 2:00")
+        say("skip rest")
+        visible("Rest")
+        visible("1 set · 8 reps")
+    }
 }

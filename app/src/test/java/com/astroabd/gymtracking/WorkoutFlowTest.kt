@@ -863,6 +863,7 @@ class WorkoutFlowTest {
         ui.activityRule.scenario.close()
         // Only the private test fixture. Remove the tables introduced in v4 and v5.
         android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, 0).use { db ->
+            db.execSQL("DROP TABLE RestTimer")
             db.execSQL("DROP TABLE PinnedSetting")
             db.execSQL("DROP TABLE WorkoutNote")
             db.execSQL("DROP TABLE CustomExercise")
@@ -940,6 +941,37 @@ class WorkoutFlowTest {
             val heavy = pin(kind, "62.5")
             assertTrue("A heavier stack selects a lower plate", heavy > light)
             assertTrue("Reducing the load returns to the original row", pin(kind, "15") == light)
+        }
+    }
+
+    @Test
+    fun liveRestUsesDeadlineThroughUndoAndRestart() {
+        val day = ui.activity.application as TrainingDay
+        startBench()
+        tap("Rest")
+        tap("60 s")
+        tap("Done")
+        log("80","8")
+        waitFor("Rest · 1:00")
+        tap("Undo")
+        waitFor("Rest")
+        tap("Redo")
+        waitFor("Rest · 1:00")
+        tap("Rest · 1:00")
+        tap("+30 s")
+        waitFor("Rest · 1:30")
+        day.now = day.now.plusSeconds(40)
+        ui.activityRule.scenario.close()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { (it.application as TrainingDay).now = day.now }
+            tap("Resume workout")
+            waitFor("Rest · 0:50")
+            scenario.onActivity { (it.application as TrainingDay).now = day.now.plusSeconds(60) }
+            ui.mainClock.advanceTimeBy(1100)
+            waitFor("Rest complete")
+            tap("Rest complete")
+            tap("Skip rest")
+            waitFor("Rest")
         }
     }
 }
