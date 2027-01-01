@@ -8,6 +8,7 @@ import androidx.room.withTransaction
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -25,6 +26,7 @@ data class Session(
     val editing: CompletedSet? = null,
     val undo: List<WorkoutRows> = emptyList(),
     val redo: List<WorkoutRows> = emptyList(),
+    val historyHint: String? = null,
     val voiceDraft: SetDraft? = null,
     val needsLoad: Boolean = false,
     val reviewing: Boolean = false,
@@ -267,10 +269,33 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         saveSet(active, draft, fromVoice = false, planned = planned)
     }
 
+    fun recall(before: Session, request: HistoryRequest) {
+        if (current.value !== before) return
+        val name = request.name ?: before.selected
+        if (name == null) {
+            current.value = before.copy(historyHint = "Choose an exercise or say its name.")
+            return
+        }
+        withStorage(before, "Could not read history.") {
+            fun date(at: Long) = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+            val wanted = request.weekday?.let { date(now()).with(java.time.temporal.TemporalAdjusters.previousOrSame(it)) }
+            val rows = previous.first().filter { it.name == name && it.startedAt <= now() &&
+                it.result.convention == loads.forExercise(name).convention }
+            val prior = rows.firstOrNull { it.result.type == request.type && (wanted == null || date(it.startedAt) == wanted) }
+                ?: return@withStorage before.copy(historyHint = "What weight did you use for $name?")
+            val row = prior.result
+            val source = "${row.type} · ${date(prior.startedAt)} · ${row.weight} ${row.unit}"
+            val hint = if (wanted == null && rows.first().result.workoutId != row.workoutId)
+                "Skipped newer workouts without a matching ${row.type.lowercase()} set." else null
+            before.copy(voiceDraft = SetDraft(name, row.weight, (request.reps ?: row.reps).toString(),
+                row.type, row.unit, source), historyHint = hint, error = null)
+        }
+    }
+
     fun receiveSpeech(before: Session, set: SetDraft, review: Boolean) {
         if (current.value !== before || before.saving) return
         if (review) {
-            current.value = before.copy(voiceDraft = set, error = null)
+            current.value = before.copy(voiceDraft = set, historyHint = null, error = null)
         } else {
             saveSet(before, set, fromVoice = true, checkHistory = true)
         }
@@ -303,7 +328,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
 
     fun discardVoice() {
         val active = current.value ?: return
-        if (!active.saving) current.value = active.copy(voiceDraft = null, error = null)
+        if (!active.saving) current.value = active.copy(voiceDraft = null, historyHint = null, error = null)
     }
 
     private fun saveSet(
@@ -346,7 +371,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
                 library = ExerciseIndex(rows)
                 saved
             }
-            active.copy(workout = workout, continuedAt = null, sets = results, voiceDraft = null, error = null)
+            active.copy(workout = workout, continuedAt = null, sets = results, voiceDraft = null, historyHint = null, error = null)
                 .changedFrom(before)
         }
     }

@@ -24,6 +24,62 @@ import org.robolectric.shadows.ShadowSpeechRecognizer
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w412dp-h915dp")
 class VoiceFlowTest {
+    @Test
+    @Config(application = TrainingDay::class)
+    fun historyShowsTheDateSkipsWarmupsAndHonorsExplicitFriday() {
+        val day = ui.activity.application as TrainingDay
+        day.now = java.time.Instant.parse("2026-03-04T12:00:00Z")
+        tap("Start workout")
+        say("working set bench 90 for eight")
+        visible("Working · 90 kg × 8")
+        tap("Finish workout")
+        tap("Home")
+        day.now = java.time.Instant.parse("2026-03-06T12:00:00Z")
+        tap("Start workout")
+        say("warm up bench 40 for ten")
+        tap("Save set")
+        visible("Warm-up · 40 kg × 10")
+        tap("Finish workout")
+        tap("Home")
+        day.now = java.time.Instant.parse("2026-03-07T12:00:00Z")
+        tap("Start workout")
+        say("squat same weight as last time")
+        visible("What weight did you use for Squat?")
+        say("bench same weight as last time for seven")
+        visible("Working · 2026-03-04 · 90 kg")
+        visible("Skipped newer workouts without a matching working set.")
+        tap("Save set")
+        visible("Working · 90 kg × 7")
+        say("Friday warm-up")
+        visible("Warm-up · 2026-03-06 · 40 kg")
+        tap("Save set")
+        visible("Warm-up · 40 kg × 10")
+        say("drop set bench 35 pounds for 8")
+        tap("Save set")
+        visible("Drop · 35 lb × 8")
+        visible("Weight (kg)")
+    }
+
+    @Test
+    fun shorthandReturnsToBenchWithoutChangingCurls() {
+        tap("Start workout")
+        say("another eight")
+        visible("Choose an exercise or say its name.")
+        say("bench 80 by 10")
+        visible("Working · 80 kg × 10")
+        say("hammer curl 15 by 9")
+        visible("Working · 15 kg × 9 · each hand · 30 kg combined")
+        say("bench again, same weight, eight")
+        visible("Working · 80 kg × 8")
+        say("actually six")
+        visible("Working · 80 kg × 6")
+        say("another eight")
+        visible("4 sets · 33 reps")
+        tap("Finish workout")
+        visible("Working · 15 kg × 9 · each hand · 30 kg combined")
+        visible("Working · 80 kg × 8")
+    }
+
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
     private fun visible(text: String) {

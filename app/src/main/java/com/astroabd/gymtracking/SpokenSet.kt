@@ -1,6 +1,6 @@
 package com.astroabd.gymtracking
 
-data class SetDraft(val exercise: String, val weight: String, val reps: String, val type: String = "Working", val unit: String? = null)
+data class SetDraft(val exercise: String, val weight: String, val reps: String, val type: String = "Working", val unit: String? = null, val source: String? = null)
 
 data class SetValues(val weight: String, val reps: Int)
 
