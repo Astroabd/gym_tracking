@@ -90,7 +90,9 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         withStorage(active, "Exercise not saved. Try again.") {
             val rows = database.withTransaction {
                 if (creating) log.createExercise(draft) else log.updateExercise(draft)
-                if (creating && active.sets.isNotEmpty()) log.saveWorkout(next.workout, next.occurrences)
+                if (creating && (active.sets.isNotEmpty() || active.notes.isNotEmpty())) {
+                    log.saveWorkout(next.workout, next.occurrences)
+                }
                 log.customExercises()
             }
             library = ExerciseIndex(rows)
@@ -104,17 +106,18 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         if (active.saving || active.needsLoad || active.workout.finishedAt != null) return
         if (source !in library.custom || target !in library.items || source.name == target.name) return
         withStorage(active, "Merge failed. Your exercises are still separate.") {
-            val rows = database.withTransaction {
+            val (rows, updatedPins) = database.withTransaction {
                 log.updateExercise(source.copy(mergedInto = target.name))
                 log.redirectAliases(source.name, target.name)
                 log.moveOccurrences(source.name, target.name)
-                pins[source.name]?.let {
-                    if (target.name !in pins) log.pin(PinnedSetting(target.name, it))
+                pins[source.name]?.let { sourcePin ->
+                    val combined = listOfNotNull(pins[target.name], sourcePin).distinct().joinToString("\n")
+                    log.pin(PinnedSetting(target.name, combined))
                     log.unpin(source.name)
                 }
-                log.customExercises()
+                log.customExercises() to log.settings().associate { it.name to it.body }
             }
-            pins = log.settings().associate { it.name to it.body }
+            pins = updatedPins
             val index = ExerciseIndex(rows)
             library = index
             done()
@@ -272,7 +275,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         val active = current.value ?: return
         if (active.needsLoad || active.saving || active.workout.finishedAt != null) return
         val next = active.withExercise(name)
-        if (active.sets.isEmpty()) {
+        if (active.sets.isEmpty() && active.notes.isEmpty()) {
             current.value = next
         } else {
             withStorage(active, "Exercise not saved. Try again.") {

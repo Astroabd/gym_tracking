@@ -25,6 +25,53 @@ import org.robolectric.shadows.ShadowSpeechRecognizer
 @Config(sdk = [35], qualifiers = "w412dp-h915dp")
 class VoiceFlowTest {
     @Test
+    fun mergingMachinesRetainsBothPinnedSettings() {
+        tap("Start workout")
+        say("flat press 40 by 8")
+        visible("Working · 40 kg × 8 · stack")
+        say("north press 50 by 6")
+        tap("Create variation")
+        tap("Machine")
+        tap("Save set")
+        visible("Working · 50 kg × 6 · stack")
+        tap("Notes")
+        fun pin(name: String, note: String) {
+            tap("Pin settings · $name")
+            ui.onNodeWithText("Note text").performTextReplacement(note)
+            tap("Save note")
+        }
+        pin("Flat machine chest press", "Seat 4")
+        pin("North press", "Grip 2")
+        tap("Done")
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("north press")
+        ui.onNodeWithContentDescription("Edit North press").performClick()
+        tap("Merge into another exercise")
+        ui.onNodeWithText("Find the exercise to keep").performTextReplacement("flat press")
+        tap("Flat machine chest press")
+        tap("Confirm merge")
+        visible("Search exercises")
+        tap("Cancel")
+        visible("Seat 4\nGrip 2")
+    }
+
+    @Test
+    fun notesOnlyWorkoutCanUndoAnExerciseBeforeLogging() {
+        tap("Start workout")
+        tap("Notes")
+        tap("Workout note")
+        ui.onNodeWithText("Note text").performTextReplacement("Fresh start")
+        tap("Save note")
+        tap("Done")
+        tap("Add exercise")
+        tap("Bench press")
+        tap("Undo")
+        ui.waitUntil(5000) { ui.onAllNodesWithText("Bench press").fetchSemanticsNodes().isEmpty() }
+        tap("Notes")
+        visible("Fresh start")
+    }
+
+    @Test
     fun dictatingNumbersInNotesNeverLogsSetsAndCancelKeepsOldText() {
         shadowOf(ui.activity.application).grantPermissions(Manifest.permission.RECORD_AUDIO)
         ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
