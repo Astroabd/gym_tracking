@@ -75,6 +75,15 @@ data class RestTimer(@PrimaryKey val workoutId: String, val deadline: Long?)
 @Dao
 abstract class WorkoutLog {
     @Upsert
+    abstract suspend fun savePlan(rows: List<PlannedExercise>)
+
+    @Query("SELECT * FROM PlannedExercise WHERE workoutId=:id ORDER BY display")
+    abstract suspend fun plan(id: String): List<PlannedExercise>
+
+    @Query("SELECT id FROM Workout WHERE finishedAt IS NULL LIMIT 1")
+    abstract suspend fun unfinished(): String?
+
+    @Upsert
     abstract suspend fun savePair(pair: Pairing)
 
     @Query("SELECT * FROM Pairing WHERE workoutId = :id")
@@ -211,7 +220,7 @@ abstract class WorkoutLog {
             (stored.finishedAt != null || exercises(id) != before.exercises))) {
             throw android.database.sqlite.SQLiteException("Stale workout")
         }
-        if (after.sets.isEmpty() && after.notes.isEmpty() && after.pairing == null) {
+        if (after.sets.isEmpty() && after.notes.isEmpty() && after.pairing == null && after.plan.isEmpty()) {
             delete(before.workout)
             return
         }
@@ -240,8 +249,8 @@ abstract class WorkoutLog {
     }
 }
 
-@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class, CustomExercise::class, WorkoutNote::class, PinnedSetting::class, RestTimer::class, Pairing::class], version = 7,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
+@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class, CustomExercise::class, WorkoutNote::class, PinnedSetting::class, RestTimer::class, Pairing::class, PlannedExercise::class], version = 8,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
 )
 abstract class WorkoutDatabase : RoomDatabase() {
     abstract fun log(): WorkoutLog

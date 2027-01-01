@@ -24,6 +24,9 @@ data class Session(
     val notes: Map<String, String> = emptyMap(),
     val deadline: Long? = null,
     val pairing: Pairing? = null,
+    val plan: List<PlannedExercise> = emptyList(),
+    val finishReview: Boolean = false,
+    val requestedEnd: Long? = null,
     val selection: Int? = null,
     val change: VoiceChange? = null,
     val editing: CompletedSet? = null,
@@ -93,7 +96,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         withStorage(active, "Exercise not saved. Try again.") {
             val rows = database.withTransaction {
                 if (creating) log.createExercise(draft) else log.updateExercise(draft)
-                if (creating && (active.sets.isNotEmpty() || active.notes.isNotEmpty())) {
+                if (creating && (active.sets.isNotEmpty() || active.notes.isNotEmpty() || active.plan.isNotEmpty() || active.pairing != null)) {
                     log.saveWorkout(next.workout, next.occurrences)
                 }
                 log.customExercises()
@@ -157,10 +160,10 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
             val exercises = log.exercises(id)
             val sets = log.sets(id)
             val notes = log.notes(id).associate { it.target to it.body }
-            if ((exercises.isEmpty() || sets.isEmpty()) && notes.isEmpty() && log.deadline(id) == null && log.pairing(id) == null) {
+            if ((exercises.isEmpty() || sets.isEmpty()) && notes.isEmpty() && log.deadline(id) == null && log.pairing(id) == null && log.plan(id).isEmpty()) {
                 selected.copy(error = "Workout data unavailable. Try again.")
             } else {
-                selected.copy(needsLoad = false, deadline = log.deadline(id), pairing = log.pairing(id), notes = notes, exercises = exercises, sets = sets, error = null)
+                selected.copy(needsLoad = false, deadline = log.deadline(id), pairing = log.pairing(id), plan = log.plan(id), notes = notes, exercises = exercises, sets = sets, error = null)
             }
         }
     }
@@ -187,7 +190,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         withStorage(active, "Note not saved. Try again.") {
             val next = active.copy(notes = active.notes.changed(), undo = active.undo.map(::update),
                 redo = active.redo.map(::update), error = null)
-            if (next.sets.isEmpty() && next.notes.isEmpty() && next.pairing == null) log.delete(active.workout) else log.saveNotes(next)
+            if (next.sets.isEmpty() && next.notes.isEmpty() && next.pairing == null && next.plan.isEmpty()) log.delete(active.workout) else log.saveNotes(next)
             done()
             next
         }
@@ -206,7 +209,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         }
         withStorage(active, "Could not change rest.") {
             database.withTransaction {
-                if (active.sets.isEmpty() && active.notes.isEmpty() && deadline == null) log.delete(active.workout)
+                if (active.sets.isEmpty() && active.notes.isEmpty() && deadline == null && active.plan.isEmpty() && active.pairing == null) log.delete(active.workout)
                 else {
                     log.ensureSession(active.workout, active.occurrences)
                     log.timer(RestTimer(active.workout.id, deadline))
@@ -254,9 +257,96 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         )
     }
 
+    fun sequence(active: Session, name: String) {
+        if (active !== current.value || active.saving) return
+        withStorage(active, "Could not load previous sequence.") {
+            val history = prior(name).first()
+            val id = history.firstOrNull()?.result?.workoutId
+                ?: return@withStorage active.copy(historyHint = "No previous sequence for $name.")
+            val rows = history.filter { it.result.workoutId == id }.asReversed().map { it.result.target() }
+            val index = if (active.selected == name) active.position else active.exercises.indexOf(name)
+            val next = if (index < 0) active.copy(exercises = active.exercises + name, selection = null)
+                else active.copy(selection = index)
+            if (next.pending.any { it.position == next.position }) return@withStorage active.copy(
+                historyHint = "Finish or skip the current sequence first.")
+            val card = PlannedExercise(active.workout.id, next.position, rows,
+                start = next.sets.count { it.exercisePosition == next.position })
+            database.withTransaction {
+                log.ensureSession(next.workout, next.occurrences)
+                log.savePlan(listOf(card))
+            }
+            next.copy(plan = next.plan.filterNot { it.position == next.position } + card,
+                historyHint = null, error = null)
+        }
+    }
+
+    fun stopSequence(active: Session) {
+        if (current.value !== active) return
+        val updated = active.plan.map { if (it.position == active.position) it.copy(skipped = true) else it }
+        withStorage(active, "Could not stop sequence.") {
+            log.savePlan(updated)
+            active.copy(plan = updated)
+        }
+    }
+
+    fun startPlan(cards: List<Pair<String, List<Target>>>) {
+        val before = current.value
+        if (cards.isEmpty() || before?.saving == true) return
+        viewModelScope.launch {
+            if (before != null) current.value = before.copy(saving = true)
+            try {
+                val workout = Workout(startedAt = now())
+                val next = Session(workout, exercises = cards.map { it.first }, selection = 0,
+                    plan = cards.mapIndexed { index, card -> PlannedExercise(workout.id, index, card.second) })
+                val created = database.withTransaction {
+                    if (log.unfinished() != null) return@withTransaction false
+                    log.ensureSession(workout, next.occurrences)
+                    log.savePlan(next.plan)
+                    true
+                }
+                current.value = if (created) next else before?.copy(error = "Resume your open workout first.")
+            } catch (_: SQLiteException) {
+                current.value = before?.copy(error = "Could not start this plan.")
+            }
+        }
+    }
+
+    fun replay(active: Session) {
+        startPlan(active.order.mapNotNull { i ->
+            val rows = active.sets.filter { it.exercisePosition == i }.map { it.target() }
+            if (rows.isEmpty()) null else active.exercises[i] to rows
+        })
+    }
+
+    fun reviewPending(show: Boolean) {
+        val active = current.value ?: return
+        if (!active.saving) current.value = active.copy(finishReview = show, error = null)
+    }
+
+    fun resolveFinish(complete: Boolean) {
+        val active = current.value ?: return
+        if (!active.finishReview || active.saving) return
+        val pending = active.pending
+        val rows = if (!complete) emptyList() else pending.flatMap { card ->
+            card.remaining(active.sets).map { it.row(active.workout.id, card.position) }
+        }
+        if (rows.isEmpty() && active.sets.isEmpty()) return
+        val plan = active.plan.map { if (!complete && it in pending) it.copy(skipped = true) else it }
+        withStorage(active, "Could not finish. Try again.") {
+            val finished = active.workout.copy(finishedAt = active.requestedEnd ?: now())
+            val saved = database.withTransaction {
+                log.savePlan(plan)
+                log.timer(RestTimer(finished.id, null))
+                log.record(finished, active.occurrences, rows)
+            }
+            active.copy(workout = finished, reviewing = false, finishReview = false, sets = saved,
+                deadline = null, plan = plan, error = null)
+        }
+    }
+
     fun finish(end: Long? = null) {
         val active = current.value ?: return
-        if (active.sets.isEmpty() || active.workout.finishedAt != null) return
+        if ((active.sets.isEmpty() && active.pending.isEmpty()) || active.workout.finishedAt != null || active.saving) return
         if (end == null && now() >= active.workout.reviewAt) {
             reviewEnd(true)
             return
@@ -264,6 +354,10 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         val at = end ?: now()
         if (!active.workout.validEnd(at, now())) {
             current.value = active.copy(error = "Check your phone’s time before finishing.")
+            return
+        }
+        if (active.pending.isNotEmpty()) {
+            current.value = active.copy(finishReview = true, requestedEnd = end, reviewing = false, error = null)
             return
         }
         withStorage(active, "Workout not finished. Try again.") {
@@ -301,7 +395,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
             database.withTransaction {
                 log.ensureSession(next.workout, next.occurrences)
                 if (pair != null) log.savePair(pair) else log.separate(next.workout.id)
-                if (pair == null && next.sets.isEmpty() && next.notes.isEmpty() && next.pairing == null) log.delete(next.workout)
+                if (pair == null && next.sets.isEmpty() && next.notes.isEmpty() && next.pairing == null && next.plan.isEmpty()) log.delete(next.workout)
             }
             next
         }
@@ -318,7 +412,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         val active = current.value ?: return
         if (active.needsLoad || active.saving || active.workout.finishedAt != null) return
         val next = active.withExercise(name)
-        if (active.sets.isEmpty() && active.notes.isEmpty() && active.pairing == null) {
+        if (active.sets.isEmpty() && active.notes.isEmpty() && active.pairing == null && active.plan.isEmpty()) {
             current.value = next
         } else {
             withStorage(active, "Exercise not saved. Try again.") {
@@ -458,9 +552,10 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
                 }
                 if (unusual) return@withStorage retry.copy(error = null)
             }
+            val plannedPosition = before.plan.firstOrNull { !it.skipped && before.exercises[it.position] == exercise && it.remaining(before.sets).isNotEmpty() }?.position
             val paired = before.pairing?.let { listOf(it.first, it.second).firstOrNull { i -> before.exercises[i] == exercise } }
             val active = if (before.selected == exercise) before
-                else if (paired != null) before.copy(selection = paired)
+                else if (paired != null || plannedPosition != null) before.copy(selection = paired ?: plannedPosition)
                 else before.copy(exercises = before.exercises + exercise, selection = null)
             val workout = active.markTrainingAction()
             val completed = batch.mapIndexed { i, item ->
@@ -567,7 +662,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
             database.withTransaction {
                 log.restore(before, after)
                 if (after.pairing == null && before.pairing != null) log.separate(after.workout.id)
-                if (after.sets.isNotEmpty() || after.notes.isNotEmpty()) log.timer(RestTimer(after.workout.id, after.deadline))
+                if (after.sets.isNotEmpty() || after.notes.isNotEmpty() || after.plan.isNotEmpty() || after.pairing != null) log.timer(RestTimer(after.workout.id, after.deadline))
             }
             after
         }

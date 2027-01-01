@@ -49,25 +49,21 @@ fun SetEntry(active: Session, load: Load, model: WorkoutViewModel, sets: List<Co
         it.result.type == "Working" && it.result.convention == load.convention && it.result.unit == load.unit
     }
     val latest = rows.firstOrNull()?.result?.workoutId
-    val sequence = remember(rows) { rows.filter { it.result.workoutId == latest }.map { it.result }.asReversed() }
-    val completed = sets.size
-    var start by rememberSaveable { mutableStateOf<Int?>(null) }
-    val index = start?.let { completed - it }
-    val planned = index?.let { sequence.getOrNull(it) }
+    val card = active.plan.find { it.position == active.position && !it.skipped }
+    val index = card?.progress(active.sets)
+    val planned = card?.targets?.getOrNull(requireNotNull(index))?.row(active.workout.id, active.position)
     if (last != null && planned == null) {
         if (latest != last.result.workoutId) Text("Latest workout had no compatible working set")
         val date = Instant.ofEpochMilli(last.startedAt).atZone(model.zone).toLocalDate()
         Text("Last working · $date · ${last.result.measurement()}", color = MaterialTheme.colorScheme.primary)
     }
-    if (sequence.isNotEmpty()) {
-        if (planned == null) {
-            TextButton({ start = completed }) { Text("Plan previous sequence") }
-        } else {
-            Text("Planned ${requireNotNull(index) + 1} of ${sequence.size} · ${planned.type} · ${planned.measurement()}")
-            TextButton({ start = null }) { Text("Stop replay") }
-        }
+    if (card != null && planned != null) {
+        Text("Planned ${requireNotNull(index) + 1} of ${card.targets.size} · ${planned.type} · ${planned.measurement()}")
+        TextButton({ model.stopSequence(active) }) { Text("Stop replay") }
+    } else if (latest != null) {
+        TextButton({ model.sequence(active, requireNotNull(active.selected)) }) { Text("Plan previous sequence") }
     }
-    key(planned?.id) {
+    key(planned?.id, index) {
         val effective = if (planned == null) load else load.copy(unit = planned.unit, convention = planned.convention)
         TargetFields(active, effective, model, planned ?: last?.result, planned, sets)
     }

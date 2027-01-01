@@ -108,6 +108,17 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
                 }
                 words.firstOrNull()?.let { Regex("^(pair |superset |separate exercises)").containsMatchIn(it.lowercase()) } == true ->
                     message = model.pairCommand(active, words.first())
+                searchKey(words.firstOrNull().orEmpty()) in listOf("finish workout", "review unfinished sets", "review remaining sets") -> {
+                    if (active.pending.isNotEmpty()) model.reviewPending(true)
+                    else if (searchKey(words.first()) == "finish workout" && clear) model.finish()
+                    else message = "No unfinished sets."
+                }
+                searchKey(words.firstOrNull().orEmpty()).endsWith("previous sequence") -> {
+                    val key = searchKey(words.first()).removePrefix("plan ").removePrefix("replay ")
+                        .removeSuffix("previous sequence").trim()
+                    val name = if (key.isEmpty()) selected else model.library.spoken.firstOrNull { it.first == key }?.second
+                    if (name == null) message = "Which exercise?" else model.sequence(active, name)
+                }
                 batch != null -> model.recordBatch(active, batch.rows, review = !clear || batch.ambiguous)
                 set == null && active.selected != startedOn && (repeat?.exercise == null && repeat != null ||
                     recall?.name == null && recall != null || words.firstOrNull()?.startsWith("actually", true) == true) ->
