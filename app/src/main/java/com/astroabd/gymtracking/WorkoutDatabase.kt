@@ -75,6 +75,15 @@ data class RestTimer(@PrimaryKey val workoutId: String, val deadline: Long?)
 @Dao
 abstract class WorkoutLog {
     @Upsert
+    abstract suspend fun savePair(pair: Pairing)
+
+    @Query("SELECT * FROM Pairing WHERE workoutId = :id")
+    abstract suspend fun pairing(id: String): Pairing?
+
+    @Query("DELETE FROM Pairing WHERE workoutId = :id")
+    abstract suspend fun separate(id: String)
+
+    @Upsert
     abstract suspend fun timer(timer: RestTimer)
 
     @Query("SELECT deadline FROM RestTimer WHERE workoutId = :id")
@@ -202,7 +211,7 @@ abstract class WorkoutLog {
             (stored.finishedAt != null || exercises(id) != before.exercises))) {
             throw android.database.sqlite.SQLiteException("Stale workout")
         }
-        if (after.sets.isEmpty() && after.notes.isEmpty()) {
+        if (after.sets.isEmpty() && after.notes.isEmpty() && after.pairing == null) {
             delete(before.workout)
             return
         }
@@ -231,8 +240,8 @@ abstract class WorkoutLog {
     }
 }
 
-@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class, CustomExercise::class, WorkoutNote::class, PinnedSetting::class, RestTimer::class], version = 6,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
+@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class, CustomExercise::class, WorkoutNote::class, PinnedSetting::class, RestTimer::class, Pairing::class], version = 7,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
 )
 abstract class WorkoutDatabase : RoomDatabase() {
     abstract fun log(): WorkoutLog

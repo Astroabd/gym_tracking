@@ -106,6 +106,8 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
                     } ?: "No active rest"
                     else model.rest(action)
                 }
+                words.firstOrNull()?.let { Regex("^(pair |superset |separate exercises)").containsMatchIn(it.lowercase()) } == true ->
+                    message = model.pairCommand(active, words.first())
                 batch != null -> model.recordBatch(active, batch.rows, review = !clear || batch.ambiguous)
                 set == null && active.selected != startedOn && (repeat?.exercise == null && repeat != null ||
                     recall?.name == null && recall != null || words.firstOrNull()?.startsWith("actually", true) == true) ->
