@@ -593,13 +593,50 @@ class VoiceFlowTest {
         tap("Create variation")
         tap("Machine")
         tap("Save set")
-        visible("Atlas pullover")
         visible("Drop · 87.5 lb × 6 · stack")
+        visible("Atlas pullover")
         visible("1 set · 6 reps")
         say("atlas pullover forty kilos times eight")
         visible("Working · 40 kg × 8 · stack")
         tap("Finish workout")
         tap("Home")
         visible("Atlas pullover · 2 sets")
+    }
+
+    @Test
+    fun correctingAnUnpunctuatedStationNameKeepsTheReviewedValues() {
+        tap("Start workout")
+        say("station twenty five kilos for eight")
+        tap("Create variation")
+        ui.onNodeWithText("Exercise name").performTextReplacement("Station twenty")
+        tap("Cable")
+        ui.onNodeWithText("Voice weight (kg)").performTextReplacement("5")
+        ui.onNodeWithText("Save set").performScrollTo().performClick()
+        visible("Working · 5 kg × 8 · stack")
+        visible("Station twenty")
+    }
+
+    @Test
+    fun numberedMachineAliasPreservesTheSeparatorAndPunctuationOnReuse() {
+        tap("Start workout")
+        say("T-100 station twenty, five kilos for eight")
+        visible("T-100 station twenty")
+        visible("Working · 5 kg × 8")
+        ui.onNodeWithText("Search exercises").performTextReplacement("flat press")
+        tap("Flat machine chest press")
+        tap("Save set")
+        visible("Working · 5 kg × 8 · stack")
+        say("T-100 station twenty 6 for 8")
+        visible("Working · 6 kg × 8 · stack")
+        visible("2 sets · 16 reps")
+    }
+
+    @Test
+    fun multipleSetsDoNotBecomeOneExerciseName() {
+        tap("Start workout")
+        say("atlas row 40 for 8 and studio press 60 for 10")
+        ui.onNodeWithText("Match exercise").assertDoesNotExist()
+        ui.onNodeWithText("Finish workout").assertDoesNotExist()
+        visible("Speak a set")
     }
 }

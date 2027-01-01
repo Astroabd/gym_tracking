@@ -295,7 +295,8 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
 
     fun confirmVariation(set: SetDraft, variation: CustomExercise) {
         val active = current.value ?: return
-        if (active.voiceDraft?.exercise != variation.name || set.exercise != variation.name) return
+        val heard = active.voiceDraft?.exercise ?: return
+        if (library.contains(heard) || set.exercise != variation.name) return
         if (library.conflict(variation, creating = true) != null) return
         saveSet(active, set, fromVoice = true, addition = variation)
     }

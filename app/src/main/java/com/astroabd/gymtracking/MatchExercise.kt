@@ -22,13 +22,17 @@ fun MatchExercise(active: Session, model: WorkoutViewModel) {
     var single by rememberSaveable(draft) { mutableStateOf(false) }
     if (creating) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Create ${draft.exercise}", style = MaterialTheme.typography.titleLarge)
+            var name by rememberSaveable(draft) { mutableStateOf(draft.exercise) }
+            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Exercise name") })
             EquipmentChoices(equipment, single, { equipment = it }, { single = !single })
             active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (equipment.isNotBlank()) {
-                val variation = CustomExercise(draft.exercise, equipment, "", "", "", single && equipment == "Dumbbell")
+                val variation = CustomExercise(name.trim(), equipment, "", "", "", single && equipment == "Dumbbell")
+                val conflict = index.conflict(variation, creating = true)
+                conflict?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val unit = draft.unit ?: model.loads.forExercise(variation.asExercise()).unit
-                ReviewSet(draft.copy(unit = unit), !active.saving, model::discardVoice) {
+                ReviewSet(draft.copy(exercise = variation.name, unit = unit), !active.saving && conflict == null, model::discardVoice) {
                     model.confirmVariation(it, variation)
                 }
             }

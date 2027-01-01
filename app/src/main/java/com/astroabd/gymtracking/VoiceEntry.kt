@@ -148,8 +148,8 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
 
 @Composable
 fun ReviewSet(set: SetDraft, enabled: Boolean, onDiscard: () -> Unit, onSave: (SetDraft) -> Unit) {
-    var weight by rememberSaveable(set) { mutableStateOf(set.weight) }
-    var reps by rememberSaveable(set) { mutableStateOf(set.reps) }
+    var weight by rememberSaveable(set.weight) { mutableStateOf(set.weight) }
+    var reps by rememberSaveable(set.reps) { mutableStateOf(set.reps) }
     Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp) {
         Column(
             Modifier.fillMaxWidth().padding(20.dp),

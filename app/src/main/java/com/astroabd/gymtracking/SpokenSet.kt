@@ -59,46 +59,52 @@ fun spokenCount(words: String) = whole(words)?.takeIf { it > 0 }
 
 private fun cleanSpeech(text: String) = text.lowercase().trim().trimEnd('.', '!', '?')
         .replace(Regex("""(?<=[a-z])-(?=[a-z])"""), " ")
-        .replace(Regex(""",(?=\s|$)"""), " ")
+        .replace(Regex(""",(?=\s|$)"""), ", ")
         .replace(Regex("""\s+"""), " ")
+
+private val setPrefixes = mapOf("warm up " to "Warm-up", "drop set " to "Drop", "working set " to "Working")
+
+// A comma can separate a numbered station from its load. Only normalize the name,
+// so punctuation in an exercise never changes the decimal point in a measurement.
+private fun namedReadings(input: String, type: String): Sequence<SetDraft> = sequence {
+    val separator = input.indexOf(", ")
+    for (split in input.indices) {
+        if (input[split] != ' ') continue
+        val name = input.take(split).trimEnd(',').replaceFirstChar { it.uppercase() }
+        val set = parseValues(input.substring(split + 1), name, type) ?: continue
+        yield(set)
+        if (split == separator + 1) break
+    }
+}
 
 // Try the longest complete numeric suffix only after known exercises and edit commands fail.
 fun unfamiliarSet(text: String, index: ExerciseIndex): SetDraft? {
     val raw = cleanSpeech(text)
-    val type = when {
-        raw.startsWith("warm up ") -> "Warm-up"
-        raw.startsWith("drop set ") -> "Drop"
-        else -> "Working"
-    }
-    val input = raw.removePrefix("warm up ").removePrefix("drop set ").removePrefix("working set ")
-    for (split in input.indices) {
-        if (input[split] != ' ') continue
-        val name = input.take(split).replaceFirstChar { it.uppercase() }
-        val set = parseValues(input.substring(split + 1), name, type) ?: continue
+    val prefix = setPrefixes.keys.firstOrNull { raw.startsWith(it) }.orEmpty()
+    for (set in namedReadings(raw.removePrefix(prefix), setPrefixes[prefix] ?: "Working")) {
+        val name = set.exercise
         val key = searchKey(name)
         if (key.none { it in 'a'..'z' } || index.spoken.any { it.first == key } ||
             key.substringAfterLast(' ') in listOf("or", "and", "point", "minus", "negative", "for", "by") ||
-            name.endsWith("-") || weight(key) != null) return null
+            name.endsWith("-") || weight(key) != null ||
+            Regex("""\b(for|by|times)\b|\d\s*[x×]\s*\d""").containsMatchIn(name.lowercase())) return null
         return set
     }
     return null
 }
 
 fun parseSets(text: String, selected: String?, index: ExerciseIndex): Set<SetDraft> = buildSet {
-    val raw = cleanSpeech(text).normalizeAliases()
+    val raw = cleanSpeech(text)
     // A name can include a command or the first word of the weight. Keep every complete reading.
     fun candidates(input: String, type: String) {
-        for ((key, name) in index.spoken) {
-            if (input.startsWith("$key ")) {
-                parseValues(input.drop(key.length + 1), name, type)?.let { add(it) }
-            }
+        for (reading in namedReadings(input, type)) {
+            val key = searchKey(reading.exercise)
+            for ((alias, name) in index.spoken) if (alias == key) add(reading.copy(exercise = name))
         }
         if (selected != null) parseValues(input, selected, type)?.let { add(it) }
     }
-    when {
-        raw.startsWith("warm up ") -> candidates(raw.removePrefix("warm up "), "Warm-up")
-        raw.startsWith("drop set ") -> candidates(raw.removePrefix("drop set "), "Drop")
-        raw.startsWith("working set ") -> candidates(raw.removePrefix("working set "), "Working")
+    for ((prefix, type) in setPrefixes) {
+        if (raw.startsWith(prefix)) candidates(raw.removePrefix(prefix), type)
     }
     candidates(raw, "Working")
 }
