@@ -60,8 +60,42 @@ data class HistoryEntry(
 
 data class PriorSet(val name: String, val startedAt: Long, @Embedded val result: CompletedSet)
 
+@Entity(primaryKeys = ["workoutId", "target"], foreignKeys = [ForeignKey(
+    entity = Workout::class, parentColumns = ["id"], childColumns = ["workoutId"], onDelete = ForeignKey.CASCADE,
+)])
+data class WorkoutNote(val workoutId: String, val target: String, val body: String)
+
+@Entity
+data class PinnedSetting(@PrimaryKey val name: String, val body: String)
+
 @Dao
 abstract class WorkoutLog {
+    @Query("SELECT * FROM PinnedSetting")
+    abstract suspend fun settings(): List<PinnedSetting>
+
+    @Upsert
+    abstract suspend fun pin(setting: PinnedSetting)
+
+    @Query("DELETE FROM PinnedSetting WHERE name = :name")
+    abstract suspend fun unpin(name: String)
+
+    @Query("SELECT * FROM WorkoutNote WHERE workoutId = :id")
+    abstract suspend fun notes(id: String): List<WorkoutNote>
+
+    @Query("DELETE FROM WorkoutNote WHERE workoutId = :id")
+    protected abstract suspend fun clearNotes(id: String)
+
+    @Insert
+    protected abstract suspend fun writeNotes(notes: List<WorkoutNote>)
+
+    @Transaction
+    open suspend fun saveNotes(session: Session) {
+        start(session.workout)
+        addExercises(session.occurrences)
+        clearNotes(session.workout.id)
+        writeNotes(session.notes.map { (key, body) -> WorkoutNote(session.workout.id, key, body) })
+    }
+
     @Query("SELECT * FROM CustomExercise ORDER BY name")
     abstract suspend fun customExercises(): List<CustomExercise>
 
@@ -110,7 +144,7 @@ abstract class WorkoutLog {
 
     @Query("""
         SELECT w.*,
-            (SELECT name FROM ExerciseOccurrence WHERE workoutId = w.id ORDER BY position LIMIT 1) AS firstExercise,
+            COALESCE((SELECT name FROM ExerciseOccurrence WHERE workoutId = w.id ORDER BY position LIMIT 1), 'Workout') AS firstExercise,
             (SELECT COUNT(*) FROM CompletedSet WHERE workoutId = w.id) AS setCount
         FROM Workout AS w ORDER BY finishedAt DESC, startedAt DESC
     """)
@@ -152,7 +186,7 @@ abstract class WorkoutLog {
             (stored.finishedAt != null || exercises(id) != before.exercises))) {
             throw android.database.sqlite.SQLiteException("Stale workout")
         }
-        if (after.sets.isEmpty()) {
+        if (after.sets.isEmpty() && after.notes.isEmpty()) {
             delete(before.workout)
             return
         }
@@ -168,6 +202,7 @@ abstract class WorkoutLog {
             }
         }
         trimExercises(id, after.exercises.size)
+        if (before.notes != after.notes) saveNotes(after)
     }
 
     @Transaction
@@ -180,8 +215,8 @@ abstract class WorkoutLog {
     }
 }
 
-@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class, CustomExercise::class], version = 4,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class, CustomExercise::class, WorkoutNote::class, PinnedSetting::class], version = 5,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 abstract class WorkoutDatabase : RoomDatabase() {
     abstract fun log(): WorkoutLog

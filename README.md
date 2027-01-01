@@ -58,7 +58,14 @@ Try “bench 80 for 10”, then “80 by eight” for the selected exercise. Kee
 
 ## Set corrections (#6)
 
-Tap a result to correct its weight, reps or type, or remove just that set. Undo and redo cover the current open workout. Reopening retains committed results and starts a fresh undo history. Removing the last result returns to an unsaved draft.
+Tap a result to correct its weight, reps or type, or remove just that set. Undo and redo cover the current open workout. Reopening retains committed results and starts a fresh undo history. Removing the last result returns to an unsaved draft unless you have saved workout or exercise notes. A workout with notes can be resumed before logging the first set.
+
+## Voice shortcuts, sessions and notes (#13–#16)
+
+- Say “bench again, same weight, eight” or “another eight” to reuse a weight in this workout. Use “actually six” to change the relevant row. “Bench same weight as last time for seven” asks you to check the dated working weight. “Friday warm-up” requests the selected exercise’s warm-up from the most recent Friday, including today.
+- Try “bench three sets of eight at eighty kilos” or “bench 70 for ten then 75 for eight then 80 for six”. A batch supports 2–30 sets of one exercise. Edit or remove rows before confirming. Undo and redo apply to the whole save.
+- Under **Voice settings**, select 10, 15 or 30 seconds and tap **Start voice session**. The limit covers the entire session, including review time. Discard, Stop, permission loss and leaving the workout stop capture. Test airplane mode and gym noise on the phone.
+- **Notes** opens the workout, exercise and individual set notes. Use **Pin settings** for information that should follow the exercise across workouts. **Dictate note** adds text for review without logging a set. Tap **Save note** to persist, or save an empty field to clear it. Verify the app upgrade and recovery after process termination on the phone.
 
 Try “warm up bench 40 by 8” then “actually six”, “undo that” and “redo”. Corrections by speech target the last result on the selected card. If the selection conflicts with the latest set, or review is enabled, confirm the proposed change. Force-stop after a correction and verify the saved value on the phone.
 

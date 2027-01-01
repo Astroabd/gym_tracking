@@ -43,6 +43,7 @@ fun WorkoutCards(
                     style = MaterialTheme.typography.labelLarge)
             }
             if (open) {
+                model.pins[name]?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 model.library.custom.firstOrNull { it.name == name }?.instructions?.takeIf(String::isNotBlank)?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 }

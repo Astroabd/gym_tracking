@@ -159,6 +159,8 @@ private fun ExerciseResults(session: Session) {
 
 @Composable
 private fun Summary(session: Session, model: WorkoutViewModel) {
+    var notes by rememberSaveable { mutableStateOf(false) }
+    if (notes) return Notes(session, model) { notes = false }
     val workout = session.workout
     BackHandler { model.home() }
     Column(
@@ -168,6 +170,7 @@ private fun Summary(session: Session, model: WorkoutViewModel) {
         Text("Workout complete", style = MaterialTheme.typography.headlineMedium)
         Text(workout.dateLabel(), color = MaterialTheme.colorScheme.primary)
         DurationLabel(workout, requireNotNull(workout.finishedAt))
+        TextButton({ notes = true }) { Text("Notes") }
         ExerciseResults(session)
         var deleting by remember(workout.id) { mutableStateOf(false) }
         session.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -197,6 +200,8 @@ private fun ColumnScope.Logging(active: Session, model: WorkoutViewModel) {
     BackHandler { if (active.voiceDraft != null || active.voiceBatch.isNotEmpty()) model.discardVoice() else model.home() }
     val needsReview = active.sets.isNotEmpty() && isDue(active.workout.reviewAt, model)
     val entries = rememberSaveableStateHolder()
+    var notes by rememberSaveable { mutableStateOf(false) }
+    if (notes) return Notes(active, model) { notes = false }
     var picking by rememberSaveable { mutableStateOf(false) }
     if (picking) {
         ExerciseLibrary(model) { picking = false }
@@ -226,6 +231,9 @@ private fun ColumnScope.Logging(active: Session, model: WorkoutViewModel) {
             Text("$count ${if (count == 1) "set" else "sets"} · $reps ${if (reps == 1L) "rep" else "reps"}",
                 color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
             Text("Workout", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        }
+        if (active.voiceDraft == null && active.voiceBatch.isEmpty()) {
+            TextButton({ notes = true }, enabled = !active.saving) { Text("Notes") }
         }
         if (!needsReview && active.sets.isNotEmpty() && active.voiceDraft == null && active.voiceBatch.isEmpty()) {
             TextButton({ model.finish() }, modifier = Modifier.glass(), enabled = !active.saving) { Text("Finish workout") }

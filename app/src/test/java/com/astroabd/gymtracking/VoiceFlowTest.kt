@@ -25,6 +25,147 @@ import org.robolectric.shadows.ShadowSpeechRecognizer
 @Config(sdk = [35], qualifiers = "w412dp-h915dp")
 class VoiceFlowTest {
     @Test
+    fun mergingMachinesRetainsBothPinnedSettings() {
+        tap("Start workout")
+        say("flat press 40 by 8")
+        visible("Working · 40 kg × 8 · stack")
+        say("north press 50 by 6")
+        tap("Create variation")
+        tap("Machine")
+        tap("Save set")
+        visible("Working · 50 kg × 6 · stack")
+        tap("Notes")
+        fun pin(name: String, note: String) {
+            tap("Pin settings · $name")
+            ui.onNodeWithText("Note text").performTextReplacement(note)
+            tap("Save note")
+        }
+        pin("Flat machine chest press", "Seat 4")
+        pin("North press", "Grip 2")
+        tap("Done")
+        tap("Add exercise")
+        ui.onNodeWithText("Search exercises").performTextReplacement("north press")
+        ui.onNodeWithContentDescription("Edit North press").performClick()
+        tap("Merge into another exercise")
+        ui.onNodeWithText("Find the exercise to keep").performTextReplacement("flat press")
+        tap("Flat machine chest press")
+        tap("Confirm merge")
+        visible("Search exercises")
+        tap("Cancel")
+        visible("Seat 4\nGrip 2")
+    }
+
+    @Test
+    fun notesOnlyWorkoutCanUndoAnExerciseBeforeLogging() {
+        tap("Start workout")
+        tap("Notes")
+        tap("Workout note")
+        ui.onNodeWithText("Note text").performTextReplacement("Fresh start")
+        tap("Save note")
+        tap("Done")
+        tap("Add exercise")
+        tap("Bench press")
+        tap("Undo")
+        ui.waitUntil(5000) { ui.onAllNodesWithText("Bench press").fetchSemanticsNodes().isEmpty() }
+        tap("Notes")
+        visible("Fresh start")
+    }
+
+    @Test
+    fun dictatingNumbersInNotesNeverLogsSetsAndCancelKeepsOldText() {
+        shadowOf(ui.activity.application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        tap("Start workout")
+        tap("Notes")
+        tap("Workout note")
+        fun dictate(text: String) {
+            tap("Dictate note")
+            visible("Checking offline English…")
+            val mic = listen(shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()))
+            ui.runOnIdle { mic.triggerOnResults(recognition(text)) }
+        }
+        dictate("bench 80 for 10")
+        visible("bench 80 for 10")
+        tap("Save note")
+        tap("Done")
+        visible("0 sets · 0 reps")
+        tap("Notes")
+        tap("Workout note")
+        dictate("another eight")
+        tap("Cancel")
+        visible("bench 80 for 10")
+        tap("Done")
+        visible("0 sets · 0 reps")
+        ui.activityRule.scenario.close()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tap("Resume workout")
+            tap("Notes")
+            visible("bench 80 for 10")
+        }
+    }
+
+    @Test
+    fun pinnedSettingsFollowOnlyTheSameMachine() {
+        tap("Start workout")
+        say("flat press 40 by 8")
+        visible("Working · 40 kg × 8 · stack")
+        tap("Notes")
+        tap("Flat machine chest press · Exercise note")
+        ui.onNodeWithText("Note text").performTextReplacement("Felt easy")
+        tap("Save note")
+        tap("Pin settings · Flat machine chest press")
+        ui.onNodeWithText("Note text").performTextReplacement("Seat 4")
+        tap("Save note")
+        tap("Done")
+        tap("Finish workout")
+        tap("Home")
+        tap("Start workout")
+        say("incline press 45 by 9")
+        visible("Working · 45 kg × 9 · stack")
+        ui.onNodeWithText("Seat 4").assertDoesNotExist()
+        say("flat press 40 by 8")
+        visible("Seat 4")
+        tap("Notes")
+        ui.onNodeWithText("Felt easy").assertDoesNotExist()
+    }
+
+    @Test
+    fun notesSurviveReopeningAndStayWithTheRightSetAndExercise() {
+        tap("Start workout")
+        say("bench 80 for 8")
+        visible("Working · 80 kg × 8")
+        say("bench 85 for 6")
+        visible("Working · 85 kg × 6")
+        tap("Notes")
+        fun change(label: String, note: String) {
+            tap(label)
+            ui.onNodeWithText("Note text").performTextReplacement(note)
+            tap("Save note")
+        }
+        change("Workout note", "Day one")
+        change("Bench press · Exercise note", "Narrow grip")
+        change("Set 1 · 80 kg × 8", "Slow")
+        change("Set 1 · 80 kg × 8", "Pause 2 seconds")
+        tap("Done")
+        say("squat 100 for 7")
+        visible("Working · 100 kg × 7")
+        tap("Finish workout")
+        ui.activityRule.scenario.close()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            tap("Bench press · 3 sets")
+            tap("Notes")
+            visible("Day one")
+            visible("Narrow grip")
+            visible("Pause 2 seconds")
+            tap("Set 1 · 80 kg × 8")
+            visible("Pause 2 seconds")
+            tap("Cancel")
+            tap("Set 2 · 85 kg × 6")
+            ui.onNodeWithText("Pause 2 seconds").assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun sessionPausesForReviewThenUsesTheLiveWorkout() {
         shadowOf(ui.activity.application).grantPermissions(Manifest.permission.RECORD_AUDIO)
         ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)

@@ -17,10 +17,11 @@ data class VoiceChange(
     val prompt: String, val row: CompletedSet? = null, val count: Int? = null, val redo: Boolean = false,
 )
 
-data class WorkoutRows(val exercises: List<String>, val sets: List<CompletedSet>)
+data class WorkoutRows(val exercises: List<String>, val sets: List<CompletedSet>, val notes: Map<String, String>)
 
 data class Session(
     val workout: Workout,
+    val notes: Map<String, String> = emptyMap(),
     val selection: Int? = null,
     val change: VoiceChange? = null,
     val editing: CompletedSet? = null,
@@ -39,7 +40,7 @@ data class Session(
 ) {
     val position get() = selection ?: exercises.lastIndex
     val selected get() = exercises.getOrNull(position)
-    val rows get() = WorkoutRows(exercises, sets)
+    val rows get() = WorkoutRows(exercises, sets, notes)
     fun changedFrom(before: Session) = copy(undo = before.undo + before.rows, redo = emptyList())
 
     val occurrences get() = exercises.mapIndexed { index, name ->
@@ -56,6 +57,8 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
     val workouts = log.history()
     val previous = log.previous()
 
+    var pins by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
     var library by mutableStateOf(ExerciseIndex(emptyList()))
         private set
     var libraryReady by mutableStateOf(false)
@@ -71,6 +74,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         viewModelScope.launch {
             try {
                 library = ExerciseIndex(log.customExercises())
+                pins = log.settings().associate { it.name to it.body }
                 libraryReady = true
             } catch (_: SQLiteException) {
                 libraryError = true
@@ -86,7 +90,9 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         withStorage(active, "Exercise not saved. Try again.") {
             val rows = database.withTransaction {
                 if (creating) log.createExercise(draft) else log.updateExercise(draft)
-                if (creating && active.sets.isNotEmpty()) log.saveWorkout(next.workout, next.occurrences)
+                if (creating && (active.sets.isNotEmpty() || active.notes.isNotEmpty())) {
+                    log.saveWorkout(next.workout, next.occurrences)
+                }
                 log.customExercises()
             }
             library = ExerciseIndex(rows)
@@ -100,12 +106,18 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         if (active.saving || active.needsLoad || active.workout.finishedAt != null) return
         if (source !in library.custom || target !in library.items || source.name == target.name) return
         withStorage(active, "Merge failed. Your exercises are still separate.") {
-            val rows = database.withTransaction {
+            val (rows, updatedPins) = database.withTransaction {
                 log.updateExercise(source.copy(mergedInto = target.name))
                 log.redirectAliases(source.name, target.name)
                 log.moveOccurrences(source.name, target.name)
-                log.customExercises()
+                pins[source.name]?.let { sourcePin ->
+                    val combined = listOfNotNull(pins[target.name], sourcePin).distinct().joinToString("\n")
+                    log.pin(PinnedSetting(target.name, combined))
+                    log.unpin(source.name)
+                }
+                log.customExercises() to log.settings().associate { it.name to it.body }
             }
+            pins = updatedPins
             val index = ExerciseIndex(rows)
             library = index
             done()
@@ -141,11 +153,40 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
             val id = selected.workout.id
             val exercises = log.exercises(id)
             val sets = log.sets(id)
-            if (exercises.isEmpty() || sets.isEmpty()) {
+            val notes = log.notes(id).associate { it.target to it.body }
+            if ((exercises.isEmpty() || sets.isEmpty()) && notes.isEmpty()) {
                 selected.copy(error = "Workout data unavailable. Try again.")
             } else {
-                selected.copy(needsLoad = false, exercises = exercises, sets = sets, error = null)
+                selected.copy(needsLoad = false, notes = notes, exercises = exercises, sets = sets, error = null)
             }
+        }
+    }
+
+    fun saveNote(key: String, body: String, done: () -> Unit) {
+        val active = current.value ?: return
+        if (key.startsWith("pin:")) {
+            val name = key.removePrefix("pin:")
+            withStorage(active, "Settings not saved. Try again.") {
+                if (body.isBlank()) log.unpin(name) else log.pin(PinnedSetting(name, body))
+                pins = if (body.isBlank()) pins - name else pins + (name to body)
+                done()
+                active.copy(error = null)
+            }
+            return
+        }
+        fun Map<String, String>.changed() = if (body.isBlank()) this - key else this + (key to body)
+        fun update(rows: WorkoutRows): WorkoutRows {
+            val position = key.substringAfter(':').toIntOrNull()
+            val applies = key == "workout" || (key.startsWith("exercise:") && position != null && position in rows.exercises.indices) ||
+                rows.sets.any { key == "set:${it.id}" }
+            return if (applies) rows.copy(notes = rows.notes.changed()) else rows
+        }
+        withStorage(active, "Note not saved. Try again.") {
+            val next = active.copy(notes = active.notes.changed(), undo = active.undo.map(::update),
+                redo = active.redo.map(::update), error = null)
+            if (next.sets.isEmpty() && next.notes.isEmpty()) log.delete(active.workout) else log.saveNotes(next)
+            done()
+            next
         }
     }
 
@@ -234,7 +275,7 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         val active = current.value ?: return
         if (active.needsLoad || active.saving || active.workout.finishedAt != null) return
         val next = active.withExercise(name)
-        if (active.sets.isEmpty()) {
+        if (active.sets.isEmpty() && active.notes.isEmpty()) {
             current.value = next
         } else {
             withStorage(active, "Exercise not saved. Try again.") {
@@ -455,14 +496,14 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         val active = current.value ?: return
         if (row !in active.sets || (replacement != null && replacement.id != row.id)) return
         val sets = active.sets.mapNotNull { if (it.id == row.id) replacement else it }
-        restore(active, active.copy(sets = sets).changedFrom(active))
+        restore(active, active.copy(sets = sets, notes = if (replacement == null) active.notes - "set:${row.id}" else active.notes).changedFrom(active))
     }
 
     fun reverse(redo: Boolean) {
         val active = current.value ?: return
         val target = (if (redo) active.redo else active.undo).lastOrNull() ?: return
         restore(active, active.copy(
-            exercises = target.exercises, sets = target.sets,
+            exercises = target.exercises, sets = target.sets, notes = target.notes,
             selection = active.selection?.takeIf { it in target.exercises.indices },
             undo = if (redo) active.undo + active.rows else active.undo.dropLast(1),
             redo = if (redo) active.redo.dropLast(1) else active.redo + active.rows,
