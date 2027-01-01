@@ -198,11 +198,6 @@ private fun Summary(session: Session, model: WorkoutViewModel) {
 @Composable
 private fun ColumnScope.Logging(active: Session, model: WorkoutViewModel) {
     BackHandler { if (active.voiceDraft != null || active.voiceBatch.isNotEmpty()) model.discardVoice() else model.home() }
-    if (active.voiceBatch.isNotEmpty()) {
-        Text("${active.sets.size} sets · ${active.sets.sumOf { it.reps.toLong() }} reps")
-        BatchReview(active, model)
-        return
-    }
     val needsReview = active.sets.isNotEmpty() && isDue(active.workout.reviewAt, model)
     val entries = rememberSaveableStateHolder()
     var notes by rememberSaveable { mutableStateOf(false) }
@@ -237,23 +232,14 @@ private fun ColumnScope.Logging(active: Session, model: WorkoutViewModel) {
                 color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
             Text("Workout", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         }
-        if (active.voiceDraft == null) TextButton({ notes = true }, enabled = !active.saving) { Text("Notes") }
-        if (!needsReview && active.sets.isNotEmpty() && active.voiceDraft == null) {
+        if (active.voiceDraft == null && active.voiceBatch.isEmpty()) {
+            TextButton({ notes = true }, enabled = !active.saving) { Text("Notes") }
+        }
+        if (!needsReview && active.sets.isNotEmpty() && active.voiceDraft == null && active.voiceBatch.isEmpty()) {
             TextButton({ model.finish() }, modifier = Modifier.glass(), enabled = !active.saving) { Text("Finish workout") }
         }
     }
-    if (active.voiceDraft != null) {
-        if (!model.library.contains(active.voiceDraft.exercise)) {
-            MatchExercise(active, model)
-            return
-        }
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            VoiceEntry(active, model)
-            if (active.sets.isNotEmpty()) ReminderInterval(active, model)
-        }
-        return
-    }
-    Column(
+    if (active.voiceDraft == null && active.voiceBatch.isEmpty()) Column(
         Modifier.weight(1f).verticalScroll(scroll).padding(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -271,5 +257,5 @@ private fun ColumnScope.Logging(active: Session, model: WorkoutViewModel) {
         }
         if (active.sets.isNotEmpty()) ReminderInterval(active, model)
     }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 5.dp)) { VoiceEntry(active, model) }
+    VoiceEntry(active, model)
 }

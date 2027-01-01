@@ -19,6 +19,7 @@ class OfflineSpeech(
     private val context: Context,
     private val status: (String) -> Unit,
     private val failed: (String) -> Unit,
+    private val onSilence: (() -> Unit)? = null,
     private val finalResult: (List<String>, Float?) -> Unit,
 ) : RecognitionListener {
     private var recognizer: SpeechRecognizer? = null
@@ -109,6 +110,10 @@ class OfflineSpeech(
     override fun onError(error: Int) {
         if (recognizer == null) return
         close()
+        if (onSilence != null && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
+            onSilence.invoke()
+            return
+        }
         val hint = when (error) {
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> MIC_DENIED
             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->

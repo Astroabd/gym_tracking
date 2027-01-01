@@ -119,6 +119,34 @@ class VoiceFlowTest {
     }
 
     @Test
+    fun sessionPausesForReviewThenUsesTheLiveWorkout() {
+        shadowOf(ui.activity.application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        tap("Start workout")
+        say("bench 80 for 8")
+        visible("Working · 80 kg × 8")
+        tap("Voice settings")
+        tap("Always review")
+        tap("Start voice session")
+        fun turn(): ShadowSpeechRecognizer {
+            visible("Checking offline English…")
+            return listen(shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()))
+        }
+        val first = turn()
+        tap("Bench press")
+        ui.runOnIdle { first.triggerOnResults(recognition("squat 100 by 5")) }
+        visible("Review voice set")
+        visible("Voice session paused")
+        tap("Save set")
+        visible("2 sets · 13 reps")
+        val second = turn()
+        ui.runOnIdle { second.triggerOnResults(recognition("squat 100 by 5 three sets")) }
+        visible("Review 3 sets")
+        tap("Discard")
+        visible("Speak a set")
+    }
+
+    @Test
     fun boundedSessionStopsOnBackgroundPermissionLossAndOriginalDeadline() {
         val app = shadowOf(ui.activity.application)
         app.grantPermissions(Manifest.permission.RECORD_AUDIO)
@@ -799,6 +827,10 @@ class VoiceFlowTest {
         visible("Weight (kg)")
         say("bench twenty five by eight")
         visible("Review voice set")
+        tap("Discard")
+        say("bench twenty five by eight three sets")
+        visible("Review 3 sets")
+        visible("Bench press")
         tap("Discard")
         say("warm up bench 40 by 8")
         visible("Review voice set")
