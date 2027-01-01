@@ -25,6 +25,100 @@ import org.robolectric.shadows.ShadowSpeechRecognizer
 @Config(sdk = [35], qualifiers = "w412dp-h915dp")
 class VoiceFlowTest {
     @Test
+    fun sessionPausesForReviewThenUsesTheLiveWorkout() {
+        shadowOf(ui.activity.application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        tap("Start workout")
+        say("bench 80 for 8")
+        visible("Working · 80 kg × 8")
+        tap("Voice settings")
+        tap("Always review")
+        tap("Start voice session")
+        fun turn(): ShadowSpeechRecognizer {
+            visible("Checking offline English…")
+            return listen(shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()))
+        }
+        val first = turn()
+        tap("Bench press")
+        ui.runOnIdle { first.triggerOnResults(recognition("squat 100 by 5")) }
+        visible("Review voice set")
+        visible("Voice session paused")
+        tap("Save set")
+        visible("2 sets · 13 reps")
+        val second = turn()
+        ui.runOnIdle { second.triggerOnResults(recognition("squat 100 by 5 three sets")) }
+        visible("Review 3 sets")
+        tap("Discard")
+        visible("Speak a set")
+    }
+
+    @Test
+    fun boundedSessionStopsOnBackgroundPermissionLossAndOriginalDeadline() {
+        val app = shadowOf(ui.activity.application)
+        app.grantPermissions(Manifest.permission.RECORD_AUDIO)
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        tap("Start workout")
+        fun start(): ShadowSpeechRecognizer {
+            tap("Voice settings")
+            tap("10 s")
+            tap("Start voice session")
+            visible("Checking offline English…")
+            return listen(shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()))
+        }
+        val left = start()
+        ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        ui.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        ui.runOnIdle { left.triggerOnResults(recognition("bench 80 for 8")) }
+        visible("Speak a set")
+        val lost = start()
+        app.denyPermissions(Manifest.permission.RECORD_AUDIO)
+        val clock = shadowOf(android.os.Looper.getMainLooper())
+        clock.idleFor(java.time.Duration.ofMillis(500))
+        ui.runOnIdle { lost.triggerOnResults(recognition("bench 80 for 8")) }
+        visible("0 sets · 0 reps")
+        app.grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val turn = start()
+        clock.idleFor(java.time.Duration.ofSeconds(6))
+        ui.runOnIdle { turn.triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT) }
+        clock.idleFor(java.time.Duration.ofMillis(500))
+        visible("Checking offline English…")
+        val resumed = listen(shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()))
+        ui.runOnIdle { resumed.triggerOnResults(recognition("bench 80 for 8")) }
+        visible("1 set · 8 reps")
+        visible("Checking offline English…")
+        val late = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        clock.idleFor(java.time.Duration.ofSeconds(5))
+        ui.runOnIdle { late.triggerOnResults(recognition("another six")) }
+        visible("Speak a set")
+        visible("1 set · 8 reps")
+    }
+
+    @Test
+    fun explicitSessionRearmsAfterSavingAndStopsWithoutSavingLateSpeech() {
+        shadowOf(ui.activity.application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        tap("Start workout")
+        tap("Voice settings")
+        tap("Start voice session")
+        fun turn(): ShadowSpeechRecognizer {
+            visible("Checking offline English…")
+            return listen(shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()))
+        }
+        val first = turn()
+        ui.runOnIdle { repeat(2) { first.triggerOnResults(recognition("bench 80 for 8")) } }
+        visible("1 set · 8 reps")
+        val second = turn()
+        ui.runOnIdle { second.triggerOnResults(recognition("another six")) }
+        visible("2 sets · 14 reps")
+        val last = turn()
+        tap("Stop session")
+        ui.runOnIdle { last.triggerOnResults(recognition("another six")) }
+        visible("2 sets · 14 reps")
+        visible("Speak a set")
+        visible("Log set")
+    }
+
+    @Test
     fun identicalBatchesHonorReviewAndFlagOutliers() {
         tap("Start workout")
         say("bench three sets of 8 at 300 kg")

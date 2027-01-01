@@ -10,6 +10,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -50,7 +53,10 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
     var message by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var stop by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var deadline by remember { mutableLongStateOf(0L) }
+    var requestedSession by remember { mutableStateOf(false) }
     fun cancel() {
+        deadline = 0L
         stop?.invoke()
         stop = null
         status = null
@@ -63,6 +69,7 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
 
     fun begin() {
         if (!canCheckSpeech(context)) {
+            cancel()
             message = UNAVAILABLE
             return
         }
@@ -70,19 +77,32 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
         val speech = OfflineSpeech(context, { status = it }, {
             cancel()
             message = it
-        }) { words, score ->
-            cancel()
-            val selected = active.selected
+        }, onSilence = if (deadline == 0L) null else ({
+            status = "Waiting for speech…"
+            stop = null
+        })) { words, score ->
+            stop = null
+            status = null
+            if (deadline != 0L && android.os.SystemClock.elapsedRealtime() >= deadline) {
+                cancel()
+                return@OfflineSpeech
+            }
+            val startedOn = active.selected
+            val active = model.session.value ?: return@OfflineSpeech
+            val selected = active.selected.takeIf { it == startedOn }
             val batch = words.firstOrNull()?.let { spokenBatch(it, selected, model.library) }
             val readings = words.firstOrNull()?.let { parseSets(it, selected, model.library) }.orEmpty()
             val set = readings.firstOrNull()
             val unknown = if (set == null) words.firstOrNull()?.let { unfamiliarSet(it, model.library) } else null
             val recall = words.firstOrNull()?.let { historyRequest(it, model.library) }
             val repeat = words.firstOrNull()?.let { repeatRequest(it, model.library) }
-            val clear = !prefs.getBoolean("review", false) &&
+            val clear = active.selected == startedOn && !prefs.getBoolean("review", false) &&
                 (score == null || score < 0f || score >= 0.7f) && words.distinct().size == 1
             when {
                 batch != null -> model.recordBatch(active, batch.rows, review = !clear || batch.ambiguous)
+                set == null && active.selected != startedOn && (repeat?.exercise == null && repeat != null ||
+                    recall?.name == null && recall != null || words.firstOrNull()?.startsWith("actually", true) == true) ->
+                    message = "Exercise changed. Say the exercise name or try again."
                 set == null && model.voiceEdit(active, words.firstOrNull().orEmpty().lowercase().trim().trimEnd('.', '!'), !clear) -> Unit
                 set == null && recall != null -> model.recall(active, recall)
                 set == null && repeat != null -> message = model.repeatSet(active, repeat, !clear)
@@ -103,40 +123,92 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
         stop = speech::close
         speech.start(prefs.getInt("timeout", 15))
     }
+    fun start(multiple: Boolean) {
+        if (multiple) deadline = android.os.SystemClock.elapsedRealtime() + prefs.getInt("timeout", 15) * 1000L
+        else begin()
+    }
+    DisposableEffect(deadline) {
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        if (deadline != 0L) handler.postDelayed({ cancel() }, deadline - android.os.SystemClock.elapsedRealtime())
+        onDispose { handler.removeCallbacksAndMessages(null) }
+    }
+    val paused = active.change != null || review != null || active.voiceBatch.isNotEmpty()
+    LaunchedEffect(deadline, status, active.saving, paused) {
+        if (deadline == 0L) return@LaunchedEffect
+        if (deadline <= android.os.SystemClock.elapsedRealtime()) cancel()
+        else if (paused) return@LaunchedEffect
+        else if (!active.saving && stop == null) {
+            if (status != null) kotlinx.coroutines.delay(250L)
+            if (deadline > android.os.SystemClock.elapsedRealtime()) begin() else cancel()
+        }
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (awaitingPermission) {
             awaitingPermission = false
-            if (allowed) begin() else message = MIC_DENIED
+            if (allowed) start(requestedSession) else message = MIC_DENIED
         }
     }
+    fun request(multiple: Boolean) {
+        if (!canCheckSpeech(context)) message = UNAVAILABLE
+        else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            start(multiple)
+        } else {
+            requestedSession = multiple
+            awaitingPermission = true
+            permission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    if (deadline != 0L) {
+        Row(Modifier.fillMaxWidth().glass().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (paused) "Voice session paused" else status ?: "Voice session active", Modifier.weight(1f), color = MaterialTheme.colorScheme.primary)
+            Button(::cancel) { Text("Stop session") }
+        }
+        if (!paused) {
+            active.historyHint?.let { Text(it) }
+            message?.let { Text(it) }
+            return
+        }
+    }
+    fun discard() {
+        cancel()
+        model.discardVoice()
+    }
+    if (paused) BackHandler { discard() }
+    if (active.voiceBatch.isNotEmpty()) {
+        BatchReview(active, model, ::discard)
+        return
+    }
+    if (review != null) {
+        if (!model.library.contains(review.exercise)) {
+            MatchExercise(active, model, ::discard)
+        } else Column(Modifier.verticalScroll(rememberScrollState())) {
+            active.historyHint?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            review.source?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+            ReviewSet(review.copy(unit = review.unit ?: model.loads.forExercise(review.exercise).unit),
+                !active.saving, ::discard, model::confirmVoice)
+            if (active.sets.isNotEmpty()) ReminderInterval(active, model)
+            active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
+        return
+    }
+    if (active.change != null) return
     Row(
         Modifier.fillMaxWidth().glass().padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FilledTonalButton(
-            onClick = {
-                when {
-                    !canCheckSpeech(context) ->
-                        message = UNAVAILABLE
-                    context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ->
-                        begin()
-                    else -> {
-                        awaitingPermission = true
-                        permission.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                }
-            },
-            enabled = !active.saving && stop == null && review == null,
+            onClick = { request(false) },
+            enabled = !active.saving && stop == null,
             modifier = Modifier.weight(1f).heightIn(min = 52.dp),
         ) {
             Icon(painterResource(R.drawable.ic_microphone), contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text("Speak a set")
         }
-        TextButton(onClick = { settings = true }) { Text("Voice settings") }
+        TextButton(onClick = { settings = true }, enabled = !active.saving) { Text("Voice settings") }
     }
-    if (settings) VoiceSettings(prefs) { settings = false }
+    if (settings) VoiceSettings(prefs, { settings = false; request(true) }) { settings = false }
     status?.let { label ->
         AlertDialog(
             onDismissRequest = ::cancel,
@@ -146,11 +218,6 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
         )
     }
     active.historyHint?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-    review?.let { set ->
-        set.source?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
-        ReviewSet(set.copy(unit = set.unit ?: model.loads.forExercise(set.exercise).unit), !active.saving, model::discardVoice, model::confirmVoice)
-        active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    }
     message?.let { Text(it, color = MaterialTheme.colorScheme.onSurface) }
 }
 
@@ -186,7 +253,7 @@ fun ReviewSet(set: SetDraft, enabled: Boolean, onDiscard: () -> Unit, onSave: (S
 }
 
 @Composable
-private fun VoiceSettings(prefs: SharedPreferences, close: () -> Unit) {
+private fun VoiceSettings(prefs: SharedPreferences, session: () -> Unit, close: () -> Unit) {
     var alwaysReview by remember { mutableStateOf(prefs.getBoolean("review", false)) }
     var limit by remember { mutableStateOf(prefs.getInt("timeout", 15)) }
     AlertDialog(
@@ -206,6 +273,7 @@ private fun VoiceSettings(prefs: SharedPreferences, close: () -> Unit) {
                 }
                 Text("When off, clear sets save immediately. Uncertain numbers still need confirmation.")
                 Text("Listening limit")
+                Button(session) { Text("Start voice session") }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(10, 15, 30).forEach { seconds ->
                         FilterChip(
