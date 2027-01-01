@@ -10,6 +10,7 @@ import android.os.Looper
 import android.speech.*
 import androidx.annotation.RequiresApi
 
+const val NO_SPEECH = "No set recognized. Try again or enter your set by touch."
 const val UNAVAILABLE = "Offline speech is unavailable here. Enter your set by touch."
 const val MIC_DENIED = "Microphone access is off. Allow it in Settings or enter a set by touch."
 
@@ -113,7 +114,7 @@ class OfflineSpeech(
             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
                 "Install an offline English speech model in Settings or enter a set by touch."
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                "No set recognized. Try again or enter your set by touch."
+                NO_SPEECH
             else -> UNAVAILABLE
         }
         failed(hint)
