@@ -27,7 +27,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 
 @ChecksSdkIntAtLeast(api = 33)
-private fun canCheckSpeech(context: Context): Boolean =
+internal fun canCheckSpeech(context: Context): Boolean =
     Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
 
 @Composable

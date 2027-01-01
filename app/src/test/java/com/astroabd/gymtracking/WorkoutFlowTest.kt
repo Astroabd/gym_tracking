@@ -861,8 +861,10 @@ class WorkoutFlowTest {
         result("82.5 kg × 8")
         val file = ui.activity.getDatabasePath("training.db")
         ui.activityRule.scenario.close()
-        // Only this Robolectric test's private database. V4 adds exactly one new table.
+        // Only the private test fixture. Remove the tables introduced in v4 and v5.
         android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, 0).use { db ->
+            db.execSQL("DROP TABLE PinnedSetting")
+            db.execSQL("DROP TABLE WorkoutNote")
             db.execSQL("DROP TABLE CustomExercise")
             db.execSQL("UPDATE room_master_table SET identity_hash='846fbf62e61685375e38dda8f47d8372' WHERE id=42")
             db.version = 3
