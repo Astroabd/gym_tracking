@@ -95,7 +95,14 @@ fun Modifier.ambientLight(home: Boolean): Modifier {
     val motion = if (home && !style.simple) rememberInfiniteTransition(label = "Light").animateFloat(
         0f, 1f, infiniteRepeatable(tween(8400), RepeatMode.Reverse), label = "Drift",
     ) else null
-    return background(Color(0xff030610)).drawWithCache {
+    return graphicsLayer {
+        // Keep the gradients and ribbon paths in one layer while the foreground scrolls.
+        compositingStrategy = CompositingStrategy.Offscreen
+        if (motion != null) {
+            scaleY = 1.04f
+            translationY = (motion.value - .5f) * size.height * .028f
+        }
+    }.background(Color(0xff030610)).drawWithCache {
         val w = size.width
         val h = size.height
         fun glow(x: Float, y: Float, r: Float, color: Color) =
@@ -116,7 +123,7 @@ fun Modifier.ambientLight(home: Boolean): Modifier {
             drawRect(violet)
             drawRect(floor)
             withTransform({ scale(w / 392, h / 852, Offset.Zero) }) {
-                bands.forEach { it.draw(this, (motion?.value ?: .5f) * 24f - 12) }
+                bands.forEach { it.draw(this, 0f) }
             }
         }
     }

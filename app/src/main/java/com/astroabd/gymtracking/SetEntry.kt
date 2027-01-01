@@ -42,8 +42,9 @@ private fun String.adjust(step: String, direction: Int): String {
 
 @Composable
 fun SetEntry(active: Session, load: Load, model: WorkoutViewModel, sets: List<CompletedSet>) {
-    val history by model.previous.collectAsStateWithLifecycle(initialValue = emptyList())
-    val rows = remember(history, active.selected) { history.filter { it.name == active.selected } }
+    val rows by remember(active.selected) {
+        model.prior(requireNotNull(active.selected))
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val last = rows.firstOrNull {
         it.result.type == "Working" && it.result.convention == load.convention && it.result.unit == load.unit
     }

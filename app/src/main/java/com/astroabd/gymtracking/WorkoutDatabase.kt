@@ -68,8 +68,18 @@ data class WorkoutNote(val workoutId: String, val target: String, val body: Stri
 @Entity
 data class PinnedSetting(@PrimaryKey val name: String, val body: String)
 
+@Entity(foreignKeys = [ForeignKey(entity = Workout::class, parentColumns = ["id"],
+    childColumns = ["workoutId"], onDelete = ForeignKey.CASCADE)])
+data class RestTimer(@PrimaryKey val workoutId: String, val deadline: Long?)
+
 @Dao
 abstract class WorkoutLog {
+    @Upsert
+    abstract suspend fun timer(timer: RestTimer)
+
+    @Query("SELECT deadline FROM RestTimer WHERE workoutId = :id")
+    abstract suspend fun deadline(id: String): Long?
+
     @Query("SELECT * FROM PinnedSetting")
     abstract suspend fun settings(): List<PinnedSetting>
 
@@ -134,10 +144,10 @@ abstract class WorkoutLog {
     @Query("""
         SELECT s.*, e.name, w.startedAt FROM CompletedSet s JOIN ExerciseOccurrence e
         ON e.workoutId = s.workoutId AND e.position = s.exercisePosition
-        JOIN Workout w ON w.id = s.workoutId WHERE w.finishedAt IS NOT NULL
+        JOIN Workout w ON w.id = s.workoutId WHERE w.finishedAt IS NOT NULL AND (:name IS NULL OR e.name = :name)
         ORDER BY w.startedAt DESC, s.id DESC
     """)
-    abstract fun previous(): Flow<List<PriorSet>>
+    abstract fun previous(name: String? = null): Flow<List<PriorSet>>
 
     @Query("SELECT * FROM CompletedSet WHERE workoutId = :id ORDER BY exercisePosition, id")
     abstract suspend fun sets(id: String): List<CompletedSet>
@@ -158,6 +168,12 @@ abstract class WorkoutLog {
 
     @Update
     abstract suspend fun update(workout: Workout)
+
+    @Transaction
+    open suspend fun ensureSession(workout: Workout, exercises: List<ExerciseOccurrence>) {
+        start(workout)
+        addExercises(exercises)
+    }
 
     @Transaction
     open suspend fun saveWorkout(workout: Workout, exercises: List<ExerciseOccurrence>) {
@@ -215,8 +231,8 @@ abstract class WorkoutLog {
     }
 }
 
-@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class, CustomExercise::class, WorkoutNote::class, PinnedSetting::class], version = 5,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
+@Database(entities = [Workout::class, ExerciseOccurrence::class, CompletedSet::class, CustomExercise::class, WorkoutNote::class, PinnedSetting::class, RestTimer::class], version = 6,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
 )
 abstract class WorkoutDatabase : RoomDatabase() {
     abstract fun log(): WorkoutLog

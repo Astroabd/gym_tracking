@@ -99,6 +99,13 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
             val clear = active.selected == startedOn && !prefs.getBoolean("review", false) &&
                 (score == null || score < 0f || score >= 0.7f) && words.distinct().size == 1
             when {
+                words.firstOrNull()?.lowercase()?.trimEnd('.', '!') in listOf("start rest", "extend rest", "skip rest", "check rest") -> {
+                    val action = words.first().lowercase().substringBefore(' ')
+                    if (action == "check") message = active.deadline?.let {
+                        remaining(it, model.now()).replace("Rest ·", "Remaining ·")
+                    } ?: "No active rest"
+                    else model.rest(action)
+                }
                 batch != null -> model.recordBatch(active, batch.rows, review = !clear || batch.ambiguous)
                 set == null && active.selected != startedOn && (repeat?.exercise == null && repeat != null ||
                     recall?.name == null && recall != null || words.firstOrNull()?.startsWith("actually", true) == true) ->

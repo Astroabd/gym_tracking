@@ -10,6 +10,7 @@ import android.graphics.SweepGradient
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -36,7 +37,7 @@ fun LiftArt(
             offset.animateTo(0f, tween(210))
         } else offset.snapTo(0f)
     }
-    Canvas(modifier) {
+    Canvas(modifier.graphicsLayer()) {
         val scale = min(size.width / (if (hero) 235 else 350), size.height / (if (hero) 224 else 140))
         drawIntoCanvas { target ->
             target.nativeCanvas.withSave {

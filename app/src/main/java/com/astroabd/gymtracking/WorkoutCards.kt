@@ -57,6 +57,7 @@ fun WorkoutCards(
             TextButton({ model.reverse(false) }, enabled = !active.saving && active.undo.isNotEmpty()) { Text("Undo") }
             TextButton({ model.reverse(true) }, enabled = !active.saving && active.redo.isNotEmpty()) { Text("Redo") }
             Spacer(Modifier.weight(1f))
+            RestControl(active, model)
             if (active.selected != null) TextButton(configure) { Text("Load settings") }
         }
     }

@@ -47,13 +47,22 @@ private fun WorkoutScreen(model: WorkoutViewModel, save: (Appearance) -> Unit) {
     val session by model.session.collectAsStateWithLifecycle()
     val active = session
     var settings by rememberSaveable { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        Spacer(Modifier.matchParentSize().ambientLight(active == null && !settings))
+        WorkoutContent(active, model, settings, save) { settings = it }
+    }
+}
+
+@Composable
+private fun WorkoutContent(active: Session?, model: WorkoutViewModel, settings: Boolean,
+    save: (Appearance) -> Unit, showSettings: (Boolean) -> Unit) {
     Column(
-        Modifier.ambientLight(active == null && !settings).safeDrawingPadding().imePadding()
+        Modifier.safeDrawingPadding().imePadding()
             .wrapContentWidth().widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 20.dp),
     ) {
-        if (active == null && !settings) Brand { settings = true }
+        if (active == null && !settings) Brand { showSettings(true) }
         when {
-            settings -> AppearanceSettings({ settings = false }, save)
+            settings -> AppearanceSettings({ showSettings(false) }, save)
             model.libraryError -> {
                 Text("Could not open the exercise library.")
                 Button(model::loadLibrary) { Text("Retry") }
