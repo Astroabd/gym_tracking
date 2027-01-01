@@ -25,6 +25,68 @@ import org.robolectric.shadows.ShadowSpeechRecognizer
 @Config(sdk = [35], qualifiers = "w412dp-h915dp")
 class VoiceFlowTest {
     @Test
+    fun identicalBatchesHonorReviewAndFlagOutliers() {
+        tap("Start workout")
+        say("bench three sets of 8 at 300 kg")
+        visible("Review 3 sets")
+        tap("Discard")
+        tap("Voice settings")
+        tap("Always review")
+        tap("Done")
+        say("bench 80 kg for 8, three sets")
+        visible("Review 3 sets")
+        tap("Save sets")
+        visible("3 sets · 24 reps")
+    }
+
+    @Test
+    fun varyingBatchEditsRemovesDiscardsAndRetriesAtomically() {
+        tap("Start workout")
+        val phrase = "bench 70 for ten then 75 for eight then 80 for six"
+        say(phrase)
+        visible("Review 3 sets")
+        tap("Remove 2")
+        visible("Review 2 sets")
+        tap("Discard")
+        visible("0 sets · 0 reps")
+        val mic = listen()
+        ui.runOnIdle { repeat(2) { mic.triggerOnResults(recognition(phrase)) } }
+        visible("Review 3 sets")
+        ui.onNodeWithText("Reps 2").performTextReplacement("9")
+        val file = ui.activity.getDatabasePath("training.db")
+        android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, 0).use { db ->
+            db.execSQL("CREATE TRIGGER reject BEFORE INSERT ON CompletedSet WHEN NEW.weight='75' BEGIN SELECT RAISE(ABORT, 'disk error'); END")
+            tap("Save sets")
+            visible("Set not saved. Try again.")
+            visible("0 sets · 0 reps")
+            db.execSQL("DROP TRIGGER reject")
+            tap("Save sets")
+        }
+        visible("3 sets · 25 reps")
+        tap("Finish workout")
+        visible("Working · 70 kg × 10")
+        visible("Working · 75 kg × 9")
+        visible("Working · 80 kg × 6")
+    }
+
+    @Test
+    fun identicalBatchUsesOneActionAndLastRemovalOnlyOneRow() {
+        tap("Start workout")
+        say("bench three sets of eight at eighty kilos")
+        visible("3 sets · 24 reps")
+        say("undo that")
+        visible("0 sets · 0 reps")
+        say("redo")
+        visible("3 sets · 24 reps")
+        say("remove the last set")
+        visible("2 sets · 16 reps")
+        tap("Undo")
+        visible("3 sets · 24 reps")
+        tap("Redo")
+        visible("2 sets · 16 reps")
+    }
+
+    @Test
     @Config(application = TrainingDay::class)
     fun historyShowsTheDateSkipsWarmupsAndHonorsExplicitFriday() {
         val day = ui.activity.application as TrainingDay

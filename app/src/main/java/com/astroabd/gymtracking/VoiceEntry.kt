@@ -73,6 +73,7 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
         }) { words, score ->
             cancel()
             val selected = active.selected
+            val batch = words.firstOrNull()?.let { spokenBatch(it, selected, model.library) }
             val readings = words.firstOrNull()?.let { parseSets(it, selected, model.library) }.orEmpty()
             val set = readings.firstOrNull()
             val unknown = if (set == null) words.firstOrNull()?.let { unfamiliarSet(it, model.library) } else null
@@ -81,6 +82,7 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
             val clear = !prefs.getBoolean("review", false) &&
                 (score == null || score < 0f || score >= 0.7f) && words.distinct().size == 1
             when {
+                batch != null -> model.recordBatch(active, batch, review = !clear)
                 set == null && model.voiceEdit(active, words.firstOrNull().orEmpty().lowercase().trim().trimEnd('.', '!'), !clear) -> Unit
                 set == null && recall != null -> model.recall(active, recall)
                 set == null && repeat != null -> message = model.repeatSet(active, repeat, !clear)

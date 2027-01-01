@@ -171,11 +171,11 @@ abstract class WorkoutLog {
     }
 
     @Transaction
-    open suspend fun record(workout: Workout, exercises: List<ExerciseOccurrence>, set: CompletedSet): List<CompletedSet> {
+    open suspend fun record(workout: Workout, exercises: List<ExerciseOccurrence>, rows: List<CompletedSet>): List<CompletedSet> {
         start(workout)
         update(workout)
         addExercises(exercises)
-        insert(set)
+        rows.forEach { insert(it) }
         return sets(workout.id)
     }
 }
