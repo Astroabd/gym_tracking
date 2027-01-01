@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun BatchReview(active: Session, model: WorkoutViewModel) {
+fun BatchReview(active: Session, model: WorkoutViewModel, discard: () -> Unit) {
     val rows = active.voiceBatch
     val unit = model.loads.forExercise(rows.first().exercise).unit
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -30,7 +30,7 @@ fun BatchReview(active: Session, model: WorkoutViewModel) {
         }
         active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row {
-            TextButton(model::discardVoice, enabled = !active.saving) { Text("Discard") }
+            TextButton(discard, enabled = !active.saving) { Text("Discard") }
             Button({ model.recordBatch(active, rows, confirmed = true) },
                 enabled = !active.saving && rows.all { validatedSet(it.weight, it.reps) != null }) { Text("Save sets") }
         }

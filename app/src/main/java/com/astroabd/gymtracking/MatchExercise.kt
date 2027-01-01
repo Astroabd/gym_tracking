@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun MatchExercise(active: Session, model: WorkoutViewModel) {
+fun MatchExercise(active: Session, model: WorkoutViewModel, discard: () -> Unit) {
     val draft = requireNotNull(active.voiceDraft)
     val index = model.library
     var target by rememberSaveable(draft) { mutableStateOf<String?>(null) }
@@ -32,7 +32,7 @@ fun MatchExercise(active: Session, model: WorkoutViewModel) {
                 val conflict = index.conflict(variation, creating = true)
                 conflict?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val unit = draft.unit ?: model.loads.forExercise(variation.asExercise()).unit
-                ReviewSet(draft.copy(exercise = variation.name, unit = unit), !active.saving && conflict == null, model::discardVoice) {
+                ReviewSet(draft.copy(exercise = variation.name, unit = unit), !active.saving && conflict == null, discard) {
                     model.confirmVariation(it, variation)
                 }
             }
@@ -47,7 +47,7 @@ fun MatchExercise(active: Session, model: WorkoutViewModel) {
             Text("Remember “${draft.exercise}” for ${selected.name}", color = MaterialTheme.colorScheme.primary)
             TextButton({ target = null }, enabled = !active.saving) { Text("Change match") }
             active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            ReviewSet(draft.copy(exercise = selected.name, unit = unit), !active.saving, model::discardVoice) {
+            ReviewSet(draft.copy(exercise = selected.name, unit = unit), !active.saving, discard) {
                 model.confirmAlias(it)
             }
         }
@@ -66,7 +66,7 @@ fun MatchExercise(active: Session, model: WorkoutViewModel) {
                 label = { Text("Search exercises") })
             Row {
                 TextButton({ creating = true }) { Text("Create variation") }
-                TextButton(model::discardVoice) { Text("Discard") }
+                TextButton(discard) { Text("Discard") }
             }
         }
         items(matches, key = { it.name }) { exercise ->
