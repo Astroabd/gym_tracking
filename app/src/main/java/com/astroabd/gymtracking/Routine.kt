@@ -46,9 +46,9 @@ fun RoutineEditor(model: WorkoutViewModel, source: Session? = null, original: Ro
     var cards by remember {
         mutableStateOf(original?.cards(model.library) ?: source?.order.orEmpty().mapNotNull { i ->
             val session = requireNotNull(source)
-            val actual = session.sets.filter { it.exercisePosition == i }.map { it.target() }
+            val actual = session.actualTargets(i)
             val planned = session.plan.find { it.position == i }
-            val rows = if (session.workout.finishedAt == null && planned?.skipped == false) planned.targets else actual
+            val rows = if (session.workout.finishedAt == null && planned?.skipped == false && planned.targets.isNotEmpty()) planned.targets else actual
             if (rows.isEmpty()) null else session.exercises[i] to rows
         })
     }

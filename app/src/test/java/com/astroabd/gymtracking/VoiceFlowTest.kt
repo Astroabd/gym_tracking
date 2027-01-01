@@ -150,6 +150,7 @@ class VoiceFlowTest {
         say("squat 100 for 7")
         visible("Working · 100 kg × 7")
         tap("Finish workout")
+        visible("Workout complete")
         ui.activityRule.scenario.close()
         ActivityScenario.launch(MainActivity::class.java).use {
             tap("Bench press · 3 sets")
@@ -381,7 +382,9 @@ class VoiceFlowTest {
 
     private fun visible(text: String) {
         ui.waitUntil(5_000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText(text).assertIsDisplayed()
+        val node = ui.onNodeWithText(text)
+        if (!node.isDisplayed()) node.performScrollTo()
+        node.assertIsDisplayed()
     }
 
     private fun logByTouch() {
@@ -807,6 +810,7 @@ class VoiceFlowTest {
         visible("Search exercises")
         tap("Cancel")
         tap("Finish workout")
+        visible("Workout complete")
         visible("Working · 80 kg × 10")
         ui.activityRule.scenario.close()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -921,6 +925,7 @@ class VoiceFlowTest {
         visible("Working · 65 kg × 7 · stack")
         visible("3 sets · 24 reps")
         tap("Finish workout")
+        visible("Workout complete")
         ui.activityRule.scenario.close()
         ActivityScenario.launch(MainActivity::class.java).use {
             tap("Start workout")
@@ -1045,6 +1050,7 @@ class VoiceFlowTest {
         tap("Start workout")
         say("bench twenty sets of eight at 80 kg")
         visible("20 sets · 160 reps")
+        visible("Rest")
         tap("Finish workout")
         tap("Replay workout")
         visible("Planned 1 of 20 · Working · 80 kg × 8")
@@ -1055,7 +1061,7 @@ class VoiceFlowTest {
         visible("Bench press · 3 remaining")
         tap("Continue workout")
         tap("Finish workout")
-        tap("Skip and finish")
+        say("skip and finish")
         visible("3 skipped")
         tap("Replay workout")
         visible("Planned 1 of 17 · Working · 80 kg × 8")
@@ -1090,5 +1096,59 @@ class VoiceFlowTest {
         tap("Finish workout")
         tap("Skip and finish")
         visible("1 skipped")
+    }
+
+    @Test
+    fun regressionPlanUndoRedoAndStopKeepExerciseAvailable() {
+        tap("Start workout")
+        say("bench 80 for 8")
+        visible("Working · 80 kg × 8")
+        tap("Finish workout")
+        tap("Home")
+        tap("Start workout")
+        tap("Add exercise")
+        tap("Bench press")
+        say("bench previous sequence")
+        visible("Planned 1 of 1 · Working · 80 kg × 8")
+        tap("Undo")
+        ui.waitUntil(5000) { ui.onAllNodesWithText("Bench press").fetchSemanticsNodes().isEmpty() }
+        ui.onNodeWithText("Review plan").assertDoesNotExist()
+        tap("Redo")
+        visible("Planned 1 of 1 · Working · 80 kg × 8")
+        tap("Stop replay")
+        ui.waitUntil(5000) { ui.onAllNodesWithText("Stop replay").fetchSemanticsNodes().isEmpty() }
+        visible("Log set")
+    }
+
+    @Test
+    fun onlyCurrentRestCanNotifyAndOnlyOnce() {
+        val app = ui.activity.application
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val alerts = app.getSystemService(android.app.NotificationManager::class.java)
+        val alarms = shadowOf(app.getSystemService(android.app.AlarmManager::class.java))
+        fun pending() = android.content.Intent(shadowOf(alarms.scheduledAlarms.single().operation).savedIntent)
+        fun deliver(intent: android.content.Intent) = ui.runOnIdle { RestAlarm().onReceive(app, intent) }
+        tap("Start workout")
+        say("bench 80 for 8")
+        visible("Working · 80 kg × 8")
+        val replaced = pending()
+        say("extend rest")
+        visible("Rest · 2:00")
+        val skipped = pending()
+        say("skip rest")
+        visible("Rest")
+        deliver(replaced)
+        deliver(skipped)
+        ui.waitForIdle()
+        assertTrue(alerts.activeNotifications.isEmpty())
+        say("start rest")
+        visible("Rest · 1:30")
+        val current = pending()
+        deliver(current)
+        ui.waitUntil(5000) { alerts.activeNotifications.size == 1 }
+        alerts.cancelAll()
+        deliver(current)
+        ui.waitForIdle()
+        assertTrue(alerts.activeNotifications.isEmpty())
     }
 }

@@ -83,6 +83,9 @@ abstract class WorkoutLog {
     @Query("SELECT * FROM Routine ORDER BY name")
     abstract fun routines(): Flow<List<Routine>>
 
+    @Query("DELETE FROM PlannedExercise WHERE workoutId=:id")
+    protected abstract suspend fun clearPlan(id: String)
+
     @Upsert
     abstract suspend fun savePlan(rows: List<PlannedExercise>)
 
@@ -229,7 +232,7 @@ abstract class WorkoutLog {
             (stored.finishedAt != null || exercises(id) != before.exercises))) {
             throw android.database.sqlite.SQLiteException("Stale workout")
         }
-        if (after.sets.isEmpty() && after.notes.isEmpty() && after.pairing == null && after.plan.isEmpty()) {
+        if (!after.persisted) {
             delete(before.workout)
             return
         }
@@ -245,6 +248,13 @@ abstract class WorkoutLog {
             }
         }
         trimExercises(id, after.exercises.size)
+        if (before.plan != after.plan) {
+            clearPlan(id)
+            savePlan(after.plan)
+        }
+        after.occurrences.forEachIndexed { index, row ->
+            if (index in before.exercises.indices && before.exercises[index] != after.exercises[index]) renameOccurrence(row)
+        }
         if (before.notes != after.notes) saveNotes(after)
     }
 

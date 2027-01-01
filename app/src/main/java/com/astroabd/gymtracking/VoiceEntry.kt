@@ -99,6 +99,14 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
             val clear = active.selected == startedOn && !prefs.getBoolean("review", false) &&
                 (score == null || score < 0f || score >= 0.7f) && words.distinct().size == 1
             when {
+                active.finishReview -> when (searchKey(words.firstOrNull().orEmpty())) {
+                    "continue workout" -> model.reviewPending(false)
+                    "skip and finish" -> if (clear && active.sets.isNotEmpty()) model.resolveFinish(false)
+                        else message = "Tap to confirm skipping."
+                    "complete all and finish" -> if (clear) model.resolveFinish(true)
+                        else message = "Tap to confirm completion."
+                    else -> message = "Say continue workout, skip and finish, or complete all and finish."
+                }
                 words.firstOrNull()?.lowercase()?.trimEnd('.', '!') in listOf("start rest", "extend rest", "skip rest", "check rest") -> {
                     val action = words.first().lowercase().substringBefore(' ')
                     if (action == "check") message = active.deadline?.let {
@@ -233,7 +241,7 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
         AlertDialog(
             onDismissRequest = ::cancel,
             title = { Text(label) },
-            text = { Text("Say “Bench 80 for 10” or, with an exercise selected, “80 by 10”.") },
+            text = { Text(if (active.finishReview) "Say “Continue workout”, “Skip and finish” or “Complete all and finish”." else "Say “Bench 80 for 10” or, with an exercise selected, “80 by 10”.") },
             confirmButton = { TextButton(onClick = ::cancel) { Text("Cancel listening") } },
         )
     }

@@ -308,7 +308,7 @@ class WorkoutFlowTest {
         activity.moveToState(Lifecycle.State.RESUMED)
         waitFor("Still training?")
         ui.onNodeWithText("Finish workout").assertDoesNotExist()
-        tap("Review end time")
+        ui.onNodeWithText("Review end time").performScrollTo().assertIsDisplayed().performClick()
         waitFor("Duration · 25 min")
         tap("Continue training")
         result("80 kg × 10")
@@ -1044,5 +1044,55 @@ class WorkoutFlowTest {
         tap("Start Lower")
         waitFor("Planned 1 of 1 · Warm-up · 50 kg × 8")
         waitFor("Squat")
+    }
+
+    @Test
+    fun regressionSkippedRestStaysSkippedAfterUndoingCorrection() {
+        startBench()
+        log("60","8")
+        tap("Working · 60 kg × 8")
+        ui.onNodeWithText("Edit reps").performTextReplacement("6")
+        tap("Save changes")
+        waitFor("Working · 60 kg × 6")
+        tap("Rest · 1:30")
+        tap("Skip rest")
+        waitFor("Rest")
+        tap("Undo")
+        waitFor("Working · 60 kg × 8")
+        waitFor("Rest")
+    }
+
+    @Test
+    fun regressionEmptySkippedPlanCanBeDiscarded() {
+        startBench()
+        tap("Edit workout")
+        tap("Skip Bench press")
+        waitFor("Restore Bench press")
+        tap("Done")
+        tap("Review plan")
+        tap("Discard empty workout")
+        waitFor("Start workout")
+    }
+
+    @Test
+    fun updatingRoutineRequiresConfirmationAndPreservesSavedWorkout() {
+        startBench()
+        log("60","8")
+        result("60 kg × 8")
+        tap("Finish workout")
+        tap("Save routine")
+        ui.onNodeWithText("Routine name").performTextReplacement("Push")
+        tap("Save routine")
+        tap("Home")
+        tap("Edit")
+        ui.onNodeWithText("Target 1 (kg)").performTextReplacement("75")
+        tap("Save routine")
+        waitFor("Replace Push?")
+        tap("Update routine")
+        tap("Bench press · 1 set")
+        result("60 kg × 8")
+        tap("Home")
+        tap("Start Push")
+        waitFor("Planned 1 of 1 · Working · 75 kg × 8")
     }
 }
