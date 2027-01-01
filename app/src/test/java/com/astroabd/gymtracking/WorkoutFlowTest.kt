@@ -899,4 +899,45 @@ class WorkoutFlowTest {
         tap("Create exercise")
         waitFor("Use North chest press · Barbell")
     }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test
+    fun selectorPinStaysHorizontalAndMovesDownTheStackWithMoreWeight() {
+        tap("Start workout")
+        fun pin(kind: String, load: String): Int {
+            ui.onNodeWithText("Weight (kg)").performTextReplacement(load)
+            ui.mainClock.advanceTimeBy(600)
+            val bounds = ui.onNodeWithContentDescription("$kind · $load kg", substring = true)
+                .fetchSemanticsNode().boundsInWindow
+            val selector = android.graphics.Rect()
+            ui.runOnIdle {
+                val view = ui.activity.window.decorView
+                val image = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+                view.draw(android.graphics.Canvas(image))
+                for (y in bounds.top.toInt() until bounds.bottom.toInt()) {
+                    for (x in bounds.left.toInt() until bounds.right.toInt()) {
+                        val rgb = image.getPixel(x, y)
+                        // Find the high-visibility amber selector against the blue steel.
+                        if (android.graphics.Color.red(rgb) > 210 && android.graphics.Color.blue(rgb) < 120) {
+                            selector.union(x, y, x + 1, y + 1)
+                        }
+                    }
+                }
+                image.recycle()
+            }
+            assertTrue("$kind should have a clearly visible horizontal pin, got $selector",
+                selector.width() >= 24 && selector.width() > selector.height() * 2)
+            return selector.centerY()
+        }
+        for ((name, kind) in listOf("Incline machine chest press" to "Machine", "Face pull" to "Cable")) {
+            tap("Add exercise")
+            ui.onNodeWithText("Search exercises").performTextReplacement(name.lowercase())
+            tap(name)
+            waitFor(name)
+            val light = pin(kind, "15")
+            val heavy = pin(kind, "62.5")
+            assertTrue("A heavier stack selects a lower plate", heavy > light)
+            assertTrue("Reducing the load returns to the original row", pin(kind, "15") == light)
+        }
+    }
 }

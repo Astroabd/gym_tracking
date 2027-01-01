@@ -35,6 +35,8 @@ class ExerciseIndex(rows: List<CustomExercise>) {
     val spoken = items.flatMap { exercise -> exercise.keys.map { it to exercise.name } }
         .sortedByDescending { it.first.length }
 
+    fun contains(name: String) = name in byName
+
     fun named(name: String) = byName.getValue(canonical(name))
 
     fun similar(name: String): List<Exercise> {

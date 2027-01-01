@@ -232,6 +232,10 @@ private fun ColumnScope.Logging(active: Session, model: WorkoutViewModel) {
         }
     }
     if (active.voiceDraft != null) {
+        if (!model.library.contains(active.voiceDraft.exercise)) {
+            MatchExercise(active, model)
+            return
+        }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             VoiceEntry(active, model)
             if (active.sets.isNotEmpty()) ReminderInterval(active, model)

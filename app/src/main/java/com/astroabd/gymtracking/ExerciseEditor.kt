@@ -53,15 +53,7 @@ fun ExerciseEditor(
                 }
                 Text("Continue below to keep a separate variation.", style = MaterialTheme.typography.bodySmall)
             }
-            Text("Equipment", style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                catalog.map { it.equipment }.distinct().forEach { kind ->
-                    FilterChip(equipment == kind, { equipment = kind }, label = { Text(kind) })
-                }
-            }
-            if (equipment == "Dumbbell") {
-                FilterChip(single, { single = !single }, label = { Text("One dumbbell") })
-            }
+            EquipmentChoices(equipment, single, { equipment = it }, { single = !single })
         }
         Text("Optional details", color = MaterialTheme.colorScheme.primary)
         OutlinedTextField(muscle, { muscle = it }, Modifier.fillMaxWidth(), singleLine = true,
@@ -124,5 +116,19 @@ private fun MergeExercise(model: WorkoutViewModel, source: CustomExercise, back:
             PrimaryAction("Confirm merge", !saving) { model.mergeExercise(source, target, back) }
             TextButton(back, enabled = !saving) { Text("Keep separate") }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EquipmentChoices(equipment: String, single: Boolean, choose: (String) -> Unit, toggle: () -> Unit) {
+    Text("Equipment", style = MaterialTheme.typography.titleMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        catalog.map { it.equipment }.distinct().forEach { kind ->
+            FilterChip(equipment == kind, { choose(kind) }, label = { Text(kind) })
+        }
+    }
+    if (equipment == "Dumbbell") {
+        FilterChip(single, toggle, label = { Text("One dumbbell") })
     }
 }

@@ -75,10 +75,12 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
             val selected = active.selected
             val readings = words.firstOrNull()?.let { parseSets(it, selected, model.library) }.orEmpty()
             val set = readings.firstOrNull()
+            val unknown = if (set == null) words.firstOrNull()?.let { unfamiliarSet(it, model.library) } else null
             val clear = !prefs.getBoolean("review", false) &&
                 (score == null || score < 0f || score >= 0.7f) && words.distinct().size == 1
             when {
                 set == null && model.voiceEdit(active, words.firstOrNull().orEmpty().lowercase().trim().trimEnd('.', '!'), !clear) -> Unit
+                unknown != null -> model.receiveSpeech(active, unknown, review = true)
                 set == null -> message = if (words.firstOrNull()?.let { text ->
                     model.library.items.any { text.startsWith(it.name, ignoreCase = true) }
                 } == true) {
@@ -145,9 +147,9 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
 }
 
 @Composable
-private fun ReviewSet(set: SetDraft, enabled: Boolean, onDiscard: () -> Unit, onSave: (SetDraft) -> Unit) {
-    var weight by rememberSaveable(set) { mutableStateOf(set.weight) }
-    var reps by rememberSaveable(set) { mutableStateOf(set.reps) }
+fun ReviewSet(set: SetDraft, enabled: Boolean, onDiscard: () -> Unit, onSave: (SetDraft) -> Unit) {
+    var weight by rememberSaveable(set.weight) { mutableStateOf(set.weight) }
+    var reps by rememberSaveable(set.reps) { mutableStateOf(set.reps) }
     Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp) {
         Column(
             Modifier.fillMaxWidth().padding(20.dp),
