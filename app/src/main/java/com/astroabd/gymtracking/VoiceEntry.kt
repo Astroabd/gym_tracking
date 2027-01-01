@@ -76,10 +76,14 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
             val readings = words.firstOrNull()?.let { parseSets(it, selected, model.library) }.orEmpty()
             val set = readings.firstOrNull()
             val unknown = if (set == null) words.firstOrNull()?.let { unfamiliarSet(it, model.library) } else null
+            val recall = words.firstOrNull()?.let { historyRequest(it, model.library) }
+            val repeat = words.firstOrNull()?.let { repeatRequest(it, model.library) }
             val clear = !prefs.getBoolean("review", false) &&
                 (score == null || score < 0f || score >= 0.7f) && words.distinct().size == 1
             when {
                 set == null && model.voiceEdit(active, words.firstOrNull().orEmpty().lowercase().trim().trimEnd('.', '!'), !clear) -> Unit
+                set == null && recall != null -> model.recall(active, recall)
+                set == null && repeat != null -> message = model.repeatSet(active, repeat, !clear)
                 unknown != null -> model.receiveSpeech(active, unknown, review = true)
                 set == null -> message = if (words.firstOrNull()?.let { text ->
                     model.library.items.any { text.startsWith(it.name, ignoreCase = true) }
@@ -139,7 +143,9 @@ fun VoiceEntry(active: Session, model: WorkoutViewModel) {
             confirmButton = { TextButton(onClick = ::cancel) { Text("Cancel listening") } },
         )
     }
+    active.historyHint?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     review?.let { set ->
+        set.source?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
         ReviewSet(set.copy(unit = set.unit ?: model.loads.forExercise(set.exercise).unit), !active.saving, model::discardVoice, model::confirmVoice)
         active.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
