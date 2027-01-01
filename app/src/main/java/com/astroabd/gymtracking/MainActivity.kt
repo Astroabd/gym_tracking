@@ -194,7 +194,12 @@ private fun Summary(session: Session, model: WorkoutViewModel) {
 
 @Composable
 private fun ColumnScope.Logging(active: Session, model: WorkoutViewModel) {
-    BackHandler { if (active.voiceDraft != null) model.discardVoice() else model.home() }
+    BackHandler { if (active.voiceDraft != null || active.voiceBatch.isNotEmpty()) model.discardVoice() else model.home() }
+    if (active.voiceBatch.isNotEmpty()) {
+        Text("${active.sets.size} sets · ${active.sets.sumOf { it.reps.toLong() }} reps")
+        BatchReview(active, model)
+        return
+    }
     val needsReview = active.sets.isNotEmpty() && isDue(active.workout.reviewAt, model)
     val entries = rememberSaveableStateHolder()
     var picking by rememberSaveable { mutableStateOf(false) }

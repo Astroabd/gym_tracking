@@ -27,6 +27,7 @@ data class Session(
     val undo: List<WorkoutRows> = emptyList(),
     val redo: List<WorkoutRows> = emptyList(),
     val historyHint: String? = null,
+    val voiceBatch: List<SetDraft> = emptyList(),
     val voiceDraft: SetDraft? = null,
     val needsLoad: Boolean = false,
     val reviewing: Boolean = false,
@@ -328,11 +329,27 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
 
     fun discardVoice() {
         val active = current.value ?: return
-        if (!active.saving) current.value = active.copy(voiceDraft = null, historyHint = null, error = null)
+        if (!active.saving) current.value = active.copy(voiceDraft = null, voiceBatch = emptyList(), historyHint = null, error = null)
+    }
+
+    fun editBatch(index: Int, row: SetDraft?) {
+        val active = current.value ?: return
+        if (active.saving || index !in active.voiceBatch.indices) return
+        val rows = active.voiceBatch.toMutableList()
+        if (row == null) rows.removeAt(index) else rows[index] = row
+        current.value = active.copy(voiceBatch = rows, error = null)
+    }
+
+    fun recordBatch(before: Session, rows: List<SetDraft>, review: Boolean = false, confirmed: Boolean = false) {
+        if (current.value !== before || rows.isEmpty() || before.saving) return
+        if (!confirmed && (review || rows.distinct().size > 1)) {
+            current.value = before.copy(voiceBatch = rows, error = null)
+        } else saveSet(before, rows.first(), fromVoice = true, batch = rows, checkHistory = !confirmed)
     }
 
     private fun saveSet(
         before: Session, draft: SetDraft, fromVoice: Boolean, checkHistory: Boolean = false,
+        batch: List<SetDraft> = listOf(draft),
         planned: CompletedSet? = null, addition: CustomExercise? = null,
     ) {
         if (before.saving || before.needsLoad || before.workout.finishedAt != null) return
@@ -340,13 +357,14 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
         val load = if (addition != null && addition.mergedInto == null) loads.forExercise(addition.asExercise())
             else loads.forExercise(exercise)
         val unit = draft.unit ?: load.unit
-        val values = validatedSet(draft.weight, draft.reps)
-        if (values == null) {
+        val values = batch.map { validatedSet(it.weight, it.reps) }
+        if (values.any { it == null }) {
             current.value = before.copy(error = "Enter a non-negative weight and a positive rep count.")
             return
         }
         // Keep the original exercise list until the exercise and its first set commit together.
-        val retry = if (fromVoice && addition == null) before.copy(voiceDraft = draft) else before
+        val retry = if (batch.size > 1 || before.voiceBatch.isNotEmpty()) before.copy(voiceBatch = batch)
+            else if (fromVoice && addition == null) before.copy(voiceDraft = draft) else before
         withStorage(before, "Set not saved. Try again.", retry) {
             if (checkHistory) {
                 val unusual = try {
@@ -359,19 +377,20 @@ class WorkoutViewModel(private val app: WorkoutApplication) : ViewModel() {
             val active = if (before.selected == exercise) before
                 else before.copy(exercises = before.exercises + exercise, selection = null)
             val workout = active.markTrainingAction()
-            val set = CompletedSet(
-                workout.id, active.position, values.weight, values.reps,
-                unit = unit, type = draft.type, convention = planned?.convention ?: load.convention,
-            )
-            val results = if (addition == null) log.record(workout, active.occurrences, set) else {
+            val completed = batch.mapIndexed { i, item ->
+                val value = requireNotNull(values[i])
+                CompletedSet(workout.id, active.position, value.weight, value.reps,
+                    unit = item.unit ?: load.unit, type = item.type, convention = planned?.convention ?: load.convention)
+            }
+            val results = if (addition == null) log.record(workout, active.occurrences, completed) else {
                 val (saved, rows) = database.withTransaction {
                     log.createExercise(addition)
-                    log.record(workout, active.occurrences, set) to log.customExercises()
+                    log.record(workout, active.occurrences, completed) to log.customExercises()
                 }
                 library = ExerciseIndex(rows)
                 saved
             }
-            active.copy(workout = workout, continuedAt = null, sets = results, voiceDraft = null, historyHint = null, error = null)
+            active.copy(workout = workout, continuedAt = null, sets = results, voiceDraft = null, voiceBatch = emptyList(), historyHint = null, error = null)
                 .changedFrom(before)
         }
     }
